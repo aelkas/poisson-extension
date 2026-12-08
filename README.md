@@ -24,13 +24,13 @@ We ran it on the deformed icosphere from our first experiments and on two real s
 Both scans are decimated with libigl's manifold edge collapse to exactly 2,562 vertices and 5,120 faces, genus 0,
 which are the icosphere's numbers. All meshes are rescaled to area 4π, so the shape is the only thing that changes.
 
-R² (%), mean ± standard deviation over seeds (3 seeds on the scans, 2 so far on the icosphere):
+R² (%), mean ± standard deviation over 3 seeds:
 
 | shape | model | Low | Mid | High-1 | High-2 |
 |---|---|---|---|---|---|
-| icosphere | PoissonNet (official) | 79.1 ± 0.2 | 56.0 ± 0.3 | 68.9 ± 0.1 | 86.3 ± 0.1 |
-| icosphere | DiffusionNet, K = 64 | 97.5 ± 0.1 | 90.2 ± 0.1 | 56.6 ± 0.2 | 60.7 ± 0.3 |
-| icosphere | DiffusionNet, K = 128 | 97.0 ± 0.0 | 94.5 ± 0.0 | 79.2 ± 0.4 | 81.3 ± 0.3 |
+| icosphere | PoissonNet (official) | 79.1 ± 0.1 | 56.0 ± 0.3 | 69.1 ± 0.2 | 86.4 ± 0.2 |
+| icosphere | DiffusionNet, K = 64 | 97.5 ± 0.1 | 90.2 ± 0.0 | 56.4 ± 0.4 | 60.4 ± 0.5 |
+| icosphere | DiffusionNet, K = 128 | 97.0 ± 0.0 | 94.5 ± 0.0 | 79.6 ± 0.6 | 81.6 ± 0.7 |
 | dragon | PoissonNet (official) | 72.9 ± 0.1 | 46.6 ± 0.0 | 60.7 ± 0.1 | 80.5 ± 0.2 |
 | dragon | DiffusionNet, K = 64 | 97.5 ± 0.2 | 82.6 ± 0.4 | 50.3 ± 0.0 | 56.4 ± 0.0 |
 | dragon | DiffusionNet, K = 128 | 97.0 ± 0.1 | 95.7 ± 0.0 | 75.3 ± 0.6 | 76.5 ± 0.6 |
@@ -51,7 +51,7 @@ What we take from it:
 - Because the bands are defined by mode index at equal area, the cut-offs land at nearly the same eigenvalues on every
   shape (λ ≈ 30–35, 112–117 and 409–421). What a new shape changes is the eigenfunctions, not where the task asks for
   a cut.
-- Against DiffusionNet with K = 64, PoissonNet wins both high bands on every shape, by 8 to 12 points on High-1 and 23
+- Against DiffusionNet with K = 64, PoissonNet wins both high bands on every shape, by 8 to 13 points on High-1 and 23
   to 26 on High-2. It loses Low and Mid, where the K = 64 basis gives DiffusionNet an exact low-pass. DiffusionNet with
   K = 128 still gets about 75–80% on the high bands for a simple reason: subtracting its exact low-pass part from the
   input gives High-1 + High-2 exactly, which alone is worth 50% on each. Its gradient features add the rest.
@@ -135,7 +135,7 @@ the run files, and `scripts/prepare_meshes.py` decimates a scan.
 The first official PoissonNet run on the dragon diverged to NaN at step 1,750, and a rerun with the same seed did
 not. Since then, training goes through a guard that is the same for every model. It skips a step whose loss or
 gradient is not finite, or whose loss is over 20 times the recent median. If the weights themselves become
-non-finite, it reloads the last snapshot and halves the learning rate. In the 24 runs reported above it fired once,
+non-finite, it reloads the last snapshot and halves the learning rate. In the 27 runs reported above it fired once,
 skipping one step, with no rollback. Each run file records its guard interventions.
 
 ## Notes
