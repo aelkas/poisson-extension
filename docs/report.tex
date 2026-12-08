@@ -69,7 +69,7 @@ Two consequences.
 The usual answer is that high frequencies still travel through the residual connections and the per-vertex MLP. That is true, but those paths are local: they can carry fine detail, they cannot \emph{process it globally}. Add the cost: the eigenbasis is expensive to compute and to store on big meshes (in the paper's reposing experiment it takes 9 extra hours and 80 GB).
 
 \begin{ifasked}
-\emph{``So DiffusionNet cannot learn high frequencies at all?''} No, and we saw it ourselves: on our synthetic band-split task (Section~7) DiffusionNet with $K=64$ still scores about 57\% and 61\% on the two high bands, well above the 25\% floor. It can pass high frequencies through pointwise; what it cannot do is filter them by frequency, because the filter only exists below mode $K$.
+\emph{``So DiffusionNet cannot learn high frequencies at all?''} No, and we saw it ourselves: on our synthetic band-split task (Section~7) DiffusionNet with $K=64$ still scores about 56\% and 60\% on the two high bands, well above the 25\% floor. It can pass high frequencies through pointwise; what it cannot do is filter them by frequency, because the filter only exists below mode $K$.
 \end{ifasked}
 
 %=====================================================================
@@ -218,9 +218,9 @@ $R^2$ (\%), mean $\pm$ std over seeds & Low & Mid & High-1 & High-2\\
 Vertex-only MLP & 25.0 & 25.0 & 25.0 & 25.0\\
 Our first PoissonNet (no modulation) & 25.0 & 25.0 & 25.0 & 25.0\\
 \midrule
-\multicolumn{5}{@{}l}{\emph{Icosphere (2 seeds)}}\\
-Official PoissonNet & 79.1\,$\pm$\,0.2 & 56.0\,$\pm$\,0.3 & 68.9\,$\pm$\,0.1 & 86.3\,$\pm$\,0.1\\
-DiffusionNet, $K=64$ & 97.5\,$\pm$\,0.1 & 90.2\,$\pm$\,0.1 & 56.6\,$\pm$\,0.2 & 60.7\,$\pm$\,0.3\\
+\multicolumn{5}{@{}l}{\emph{Icosphere (3 seeds)}}\\
+Official PoissonNet & 79.1\,$\pm$\,0.1 & 56.0\,$\pm$\,0.3 & 69.1\,$\pm$\,0.2 & 86.4\,$\pm$\,0.2\\
+DiffusionNet, $K=64$ & 97.5\,$\pm$\,0.1 & 90.2\,$\pm$\,0.0 & 56.4\,$\pm$\,0.4 & 60.4\,$\pm$\,0.5\\
 \multicolumn{5}{@{}l}{\emph{Dragon scan (3 seeds)}}\\
 Official PoissonNet & 72.9\,$\pm$\,0.1 & 46.6\,$\pm$\,0.0 & 60.7\,$\pm$\,0.1 & 80.5\,$\pm$\,0.2\\
 DiffusionNet, $K=64$ & 97.5\,$\pm$\,0.2 & 82.6\,$\pm$\,0.4 & 50.3\,$\pm$\,0.0 & 56.4\,$\pm$\,0.0\\
@@ -233,17 +233,17 @@ DiffusionNet, $K=64$ & 97.9\,$\pm$\,0.0 & 87.0\,$\pm$\,0.1 & 53.3\,$\pm$\,0.3 & 
 Four readings.
 \begin{itemize}
 \item Without modulation, PoissonNet is exactly the pointwise model: 25.0\% everywhere, error $0.7500$ to four digits. That is the cancellation of Section~4, measured.
-\item DiffusionNet behaves as its cut-off predicts. With $K=64$ the basis covers all of Low (modes up to 35) and part of Mid (36--116), so those are high. The two upper cut-offs, at modes 116 and 505, are outside the basis, so High-1 and High-2 fall to 50--57\% and 56--61\% depending on the shape.
-\item The official PoissonNet has no cut-off and beats DiffusionNet on both high bands, but it is weak in the middle: the dip-then-recover shape of their Fig.~4. Against $K=64$ it wins High-1 by 8 to 12 points and High-2 by 23 to 26 on every shape, and loses Low by 18 to 25 and Mid by 34 to 37.
-\item The middle dip is not caused by an easy shape. On both scans the official PoissonNet is lower than on the icosphere in every band, by 3 to 9 points, and Mid drops the most (56 to 47 on the dragon, 50 on Lucy). Its seed spread is at most 0.6 points, so these gaps are far outside the noise. The missing accuracy sits near the band boundaries on all three shapes.
+\item DiffusionNet behaves as its cut-off predicts. With $K=64$ the basis covers all of Low (modes up to 35) and part of Mid (36--116), so those are high. The two upper cut-offs, at modes 116 and 505, are outside the basis, so High-1 and High-2 fall to 50--56\% and 56--60\% depending on the shape.
+\item The official PoissonNet has no cut-off and beats DiffusionNet on both high bands, but it is weak in the middle: the dip-then-recover shape of their Fig.~4. Against $K=64$ it wins High-1 by 8 to 13 points and High-2 by 23 to 26 on every shape, and loses Low by 18 to 25 and Mid by 34 to 37.
+\item The middle dip is not caused by an easy shape. On both scans the official PoissonNet is lower than on the icosphere in every band, by 3 to 9 points, and Mid drops the most (56 to 47 on the dragon, 50 on Lucy). Its seed spread is at most 0.3 points, so these gaps are far outside the noise. The missing accuracy sits near the band boundaries on all three shapes.
 \end{itemize}
 
 \begin{ifasked}
-\emph{``What about more eigenvectors?''} With $K=128$ DiffusionNet scores 97.0 / 94.5 / 79.2 / 81.3 on the icosphere (2 seeds), 97.0 / 95.7 / 75.3 / 76.5 on the dragon and 97.6 / 96.5 / 75.9 / 76.9 on Lucy (3 seeds). With $K=256$ it scores 97.0 / 93.4 / 89.8 / 92.7 on the icosphere (one seed). The high bands climb as the basis grows, which is the cut-off at work.
+\emph{``What about more eigenvectors?''} With $K=128$ DiffusionNet scores 97.0 / 94.5 / 79.6 / 81.6 on the icosphere, 97.0 / 95.7 / 75.3 / 76.5 on the dragon and 97.6 / 96.5 / 75.9 / 76.9 on Lucy (3 seeds each). With $K=256$ it scores 97.0 / 93.4 / 89.8 / 92.7 on the icosphere (one seed). The high bands climb as the basis grows, which is the cut-off at work.
 \end{ifasked}
 
 \begin{caveat}
-The icosphere numbers are means over 2 seeds and the scans over 3. The official PoissonNet has more parameters than DiffusionNet here (199\,556 against 116\,100), so its weaker bands are not a matter of capacity. The official PoissonNet run on this task went through our own wrapper, with our learning rate, so read it as a lower bound for the method. This task was designed to stress frequency separation; on real data the picture is milder: on RNA segmentation the official PoissonNet reached 85.1\% test accuracy against 83.6\% for DiffusionNet in our runs. And the paper measures the \emph{power} in the features while we measure the \emph{accuracy} of a filter: related, not the same quantity.
+All numbers in this table are means over 3 seeds. The official PoissonNet has more parameters than DiffusionNet here (199\,556 against 116\,100), so its weaker bands are not a matter of capacity. The official PoissonNet run on this task went through our own wrapper, with our learning rate, so read it as a lower bound for the method. This task was designed to stress frequency separation; on real data the picture is milder: on RNA segmentation the official PoissonNet reached 85.1\% test accuracy against 83.6\% for DiffusionNet in our runs. And the paper measures the \emph{power} in the features while we measure the \emph{accuracy} of a filter: related, not the same quantity.
 \end{caveat}
 
 %=====================================================================
@@ -303,8 +303,8 @@ The four outputs are concatenated back into $u$, and the official vertex MLP rea
 \toprule
 $R^2$ (\%), icosphere & Low & Mid & High-1 & High-2 & final $\alpha$\\
 \midrule
-Official PoissonNet (2 seeds) & 79.1 & 56.0 & 68.9 & 86.3 & --\\
-DiffusionNet, $K=64$ (2 seeds) & 97.5 & 90.2 & 56.6 & 60.7 & --\\
+Official PoissonNet (3 seeds) & 79.1 & 56.0 & 69.1 & 86.4 & --\\
+DiffusionNet, $K=64$ (3 seeds) & 97.5 & 90.2 & 56.4 & 60.4 & --\\
 Screened, fixed $\{1,10,100,1000\}$ & 96.9 & 92.8 & 92.1 & 96.3 & fixed\\
 Screened, learned from $\{1,10,100,1000\}$ & 96.6 & 92.8 & 91.6 & 96.3 & 4.0, 25.5, 118, 778\\
 Screened, learned from $\{2,4,8,16\}$ & 96.0 & 92.3 & 89.4 & 93.3 & 12.0, 13.2, 25.4, 48.6\\

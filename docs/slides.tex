@@ -448,8 +448,8 @@ $R^2$ (\%) & Low & Mid & Hi-1 & Hi-2\\
 \midrule
 vertex MLP, PN no mod. & 25.0 & 25.0 & 25.0 & 25.0\\
 \midrule
-ico \quad official PN & 79.1 & 56.0 & 68.9 & 86.3\\
-\phantom{ico} \quad DiffNet $K{=}64$ & 97.5 & 90.2 & 56.6 & 60.7\\
+ico \quad official PN & 79.1 & 56.0 & 69.1 & 86.4\\
+\phantom{ico} \quad DiffNet $K{=}64$ & 97.5 & 90.2 & 56.4 & 60.4\\
 dragon \ official PN & 72.9 & 46.6 & 60.7 & 80.5\\
 \phantom{dragon} \ DiffNet $K{=}64$ & 97.5 & 82.6 & 50.3 & 56.4\\
 Lucy \ \ official PN & 75.9 & 50.1 & 60.8 & 81.7\\
@@ -464,7 +464,7 @@ Lucy \ \ official PN & 75.9 & 50.1 & 60.8 & 81.7\\
 \item PN wins the high bands, weak in Mid (Fig.\ 4 shape).
 \item Real scans: \textbf{not an easy-shape effect}; PN 3--9 pts lower, Mid worst.
 \end{itemize}
-\smallnote{\tiny Mean of 2 (ico) / 3 (scans) seeds; std $\le0.6$. Scans decimated to 2562 V, genus 0.}
+\smallnote{\tiny Mean of 3 seeds; std $\le0.3$ (PN), $\le0.5$ (DN). Scans decimated to 2562 V, genus 0.}
 \end{column}
 \begin{column}{0.48\linewidth}
 \centering
@@ -474,7 +474,7 @@ Lucy \ \ official PN & 75.9 & 50.1 & 60.8 & 81.7\\
   tick label style={font=\scriptsize},label style={font=\scriptsize},
   legend style={font=\tiny,draw=none,fill=none,at={(0.5,-0.16)},anchor=north,legend columns=2},
   enlarge x limits=0.18,axis lines*=left]
-\addplot[fill=warm,draw=none] coordinates {(Low,79.1) (Mid,56.0) (High-1,68.9) (High-2,86.3)};
+\addplot[fill=warm,draw=none] coordinates {(Low,79.1) (Mid,56.0) (High-1,69.1) (High-2,86.4)};
 \addplot[fill=warm!60,draw=none] coordinates {(Low,72.9) (Mid,46.6) (High-1,60.7) (High-2,80.5)};
 \addplot[fill=warm!30,draw=none] coordinates {(Low,75.9) (Mid,50.1) (High-1,60.8) (High-2,81.7)};
 \addlegendimage{only marks,mark=-,mark size=6pt,very thick,color=acc}
@@ -484,7 +484,7 @@ Lucy \ \ official PN & 75.9 & 50.1 & 60.8 & 81.7\\
 \begin{axis}[width=6.6cm,height=5.2cm,ymin=0,ymax=100,
   symbolic x coords={Low,Mid,High-1,High-2},enlarge x limits=0.18,
   axis lines=none,xtick=\empty,ytick=\empty]
-\addplot[only marks,mark=-,mark size=8pt,very thick,color=acc] coordinates {(Low,97.6) (Mid,86.6) (High-1,53.4) (High-2,58.5)};
+\addplot[only marks,mark=-,mark size=8pt,very thick,color=acc] coordinates {(Low,97.6) (Mid,86.6) (High-1,53.3) (High-2,58.4)};
 \end{axis}
 \end{tikzpicture}
 \end{column}
@@ -564,8 +564,8 @@ c\,(\lambda_k+\alpha)\,M_V\psi_k=\lambda_kM_V\psi_k\ \Rightarrow\ c=\frac{\lambd
 \toprule
 $R^2$ (\%), icosphere & Low & Mid & Hi-1 & Hi-2 & final $\alpha$\\
 \midrule
-official PoissonNet & 79.1 & 56.0 & 68.9 & 86.3 & --\\
-DiffusionNet $K{=}64$ & \textbf{97.5} & 90.2 & 56.6 & 60.7 & --\\
+official PoissonNet & 79.1 & 56.0 & 69.1 & 86.4 & --\\
+DiffusionNet $K{=}64$ & \textbf{97.5} & 90.2 & 56.4 & 60.4 & --\\
 screened, fixed $\{1,10,100,1000\}$ & 96.9 & \textbf{92.8} & \textbf{92.1} & 96.3 & fixed\\
 screened, learned from $\{1,10,100,1000\}$ & 96.6 & \textbf{92.8} & 91.6 & 96.3 & 4.0, 25.5, 118, 778\\
 screened, learned from $\{2,4,8,16\}$ & 96.0 & 92.3 & 89.4 & 93.3 & 12.0, 13.2, 25.4, 48.6\\
@@ -578,7 +578,7 @@ screened, learned from $\{2,4,8,16\}$ & 96.0 & 92.3 & 89.4 & 93.3 & 12.0, 13.2, 
 \item \textbf{Learning $\alpha$ changes little}: values move, scores within 0.5 point.
 \item \textbf{A bad start is not recovered}: knees stall below 50, high bands lose $\sim$3 points. A knee at $\alpha$ mostly feels modes near $\lambda\approx\alpha$.
 \end{itemize}
-\smallnote{Official PN and DiffNet: mean of 2 seeds; screened rows: 1 seed, not yet run on the scans.\\ Not claimed: the knees don't seek the band gaps (only 118 sits near an edge, 113). Two knees can merge (2, 4 $\to$ 12.0, 13.2), but well below any edge.}
+\smallnote{Official PN and DiffNet: mean of 3 seeds; screened rows: 1 seed, not yet run on the scans.\\ Not claimed: the knees don't seek the band gaps (only 118 sits near an edge, 113). Two knees can merge (2, 4 $\to$ 12.0, 13.2), but well below any edge.}
 \end{frame}
 %--------------------------------------------------------------- 22
 \begin{frame}{Analysis 2: character reposing}
