@@ -124,7 +124,7 @@ export PYTHONPATH=$PWD/poissonnet:$PWD
 import torch
 from poisson_extension import bandbench as bb
 D = bb.build("meshes/dragon_2562.obj", torch.device("cuda"))
-result, model = bb.run(D, "official", seed=0)     # models: official, screened, dn64, dn128, dn256, mlp
+result, model = bb.run(D, "official", seed=0)     # models: official, screened, dn64, dn128, mlp
 ```
 
 `notebooks/band_benchmark_real_scans.ipynb` runs the whole grid on Colab. It saves each run to Drive, skips runs
