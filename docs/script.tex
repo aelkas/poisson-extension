@@ -368,6 +368,10 @@ The screened rows are one seed each; the screened model has not been run on the 
 Two things we should not claim. The knees do not look for the gaps between bands: one final value lands near a band edge (118, edge at 113), but 25.5 is not at the Low edge (35), and 778 and 48.6 are near no edge. They are building blocks that the MLP combines into sharp cuts, and they stop wherever the score goes flat. And two knees can indeed collapse together: from 2 and 4 they ended at 12.0 and 13.2. But they merged well below the nearest edge, not at a gap; nothing separates two knees that feel the same modes. The direct test, untested so far: move the band edges and see whether the learned values follow.
 \end{caveat}
 
+
+The same untuned grid also holds when the task gets harder. On the dragon with five or six bands instead of four, every band of the screened model stays at or above 87.6\%, while DiffusionNet with $K=128$ drops to between 46\% and 59\% on its top bands.
+(Backup slide: more bands.)
+
 %=====================================================================
 \section{Analysis 2: deformation with Neural Jacobian Fields \timing{2:00}}
 \slide{23: the task}
@@ -431,6 +435,11 @@ Thank you.
 
 \begin{ifasked}
 \emph{``Segmentation numbers?''} Paper: 97.03\% on MOYO body parts (DiffusionNet 96.12\%), 100\% on SHREC'11 classification, 90.7\% (xyz) and 91.1\% (HKS) on the human segmentation benchmark, where DeltaConv (92.2\%) and MeshWalker (92.7\%) are higher. ``Matches the state of the art'' is a slight stretch on that last one.
+\end{ifasked}
+
+
+\begin{ifasked}
+\emph{``Does it hold with more bands?''} Dragon, 3 seeds, same fixed $\alpha$ grid. Mean $R^2$ over bands: screened 94.5 / 93.1 / 90.4 with 4 / 5 / 6 bands; DiffusionNet $K=128$ 76.9 / 75.8 and $K=64$ 65.3 / 61.6 with 5 / 6 bands. Every screened band is at least 87.6\%. DiffusionNet does best on the band whose upper cut sits near $K$ (with 6 bands, $K=128$ gets 93.4 on the band ending at mode 127), then falls to 77 and 46 on the next ones. This is an empirical check only; we did not run the official PoissonNet at 5 or 6 bands.
 \end{ifasked}
 
 \end{document}

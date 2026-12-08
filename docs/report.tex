@@ -322,6 +322,27 @@ The screened rows are one seed each; the screened model has not been run on the 
 Two things we should not claim. The knees do not look for the gaps between bands: one final value lands near a band edge (118, edge at 113), but 25.5 is not at the Low edge (35), and 778 and 48.6 are near no edge. They are building blocks that the MLP combines into sharp cuts, and they stop wherever the score goes flat. And two knees can indeed collapse together: from 2 and 4 they ended at 12.0 and 13.2. But they merged well below the nearest edge, not at a gap; nothing separates two knees that feel the same modes. The direct test, untested so far: move the band edges and see whether the learned values follow.
 \end{caveat}
 
+\subsection{Robustness check: more bands}
+As an empirical check, we reran the task on the dragon scan with five and six bands instead of four, keeping the screened model's untuned grid $\alpha\in\{1,10,100,1000\}$ and the same protocol (3 seeds). The cuts are again at large spectral gaps; the pointwise floor becomes $1/5$ and $1/6$.
+\begin{center}\small
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+$R^2$ (\%), dragon, 3 seeds & B1 & B2 & B3 & B4 & B5 & B6 & mean\\
+\midrule
+\multicolumn{8}{@{}l}{\emph{5 bands, cuts at modes 29 / 81 / 228 / 702}}\\
+Screened & 96.3 & 92.4 & 91.2 & 90.9 & 94.8 & & 93.1\\
+DiffusionNet, $K=128$ & 96.8 & 92.8 & 83.1 & 52.6 & 59.1 & & 76.9\\
+DiffusionNet, $K=64$ & 96.8 & 86.6 & 58.9 & 40.3 & 44.0 & & 65.3\\
+\midrule
+\multicolumn{8}{@{}l}{\emph{6 bands, cuts at modes 29 / 53 / 127 / 302 / 702}}\\
+Screened & 95.0 & 87.6 & 88.0 & 88.9 & 88.3 & 94.5 & 90.4\\
+DiffusionNet, $K=128$ & 95.3 & 91.4 & 93.4 & 76.6 & 45.6 & 52.7 & 75.8\\
+DiffusionNet, $K=64$ & 95.4 & 94.0 & 70.9 & 38.8 & 34.0 & 36.7 & 61.6\\
+\bottomrule
+\end{tabular}
+\end{center}
+The screened model's mean goes from 94.5 (4 bands) to 93.1 and 90.4, and no band falls below 87.6\%. DiffusionNet does best on the band whose upper cut sits near its $K$ (with 6 bands, $K=128$ reaches 93.4 on the band ending at mode 127) and drops on every band above it. Standard deviations over seeds are at most 1.3 points. We did not run the official PoissonNet at five or six bands, and this is a robustness check, not a new claim: it shows that the log-spaced grid does not need to be tuned to the band edges.
+
 %=====================================================================
 \section{Analysis 2: deformation with Neural Jacobian Fields}
 \begin{figure}[t]\centering\includegraphics[width=.8\linewidth]{teaser_repose.png}\caption{Character reposing with an NJF head, from the teaser of \cite{poissonnet}.}\label{fig:teaser}\end{figure}

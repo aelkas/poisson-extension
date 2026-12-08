@@ -80,9 +80,28 @@ On the icosphere, one seed, α = 1, 10, 100, 1000, it reached 96.9 / 92.8 / 92.1
 eigenvectors. A grid spaced by factors of 10 is enough: one decade between knees lets neighbouring filters overlap, so
 their differences are usable band-passes. Learning α (exact gradient `∂ℓ/∂α = −aᵀ M u` from the adjoint solve that the
 backward pass already does) did not improve the scores. From a bad start, such as α = 2, 4, 8, 16, the learned values
-stayed below 50 and two of them merged near 12. Learned α drift towards gaps in the spectrum, and two α that start
-below the same gap can converge to it together. These runs are in `notebooks/synthetic_benchmark_learned_alpha.ipynb`.
-The screened runs on the scans are next in the notebook's queue.
+stayed below 50 and two of them merged near 12, well below the first band edge (λ ≈ 35). These runs are in
+`notebooks/synthetic_benchmark_learned_alpha.ipynb`.
+
+On the dragon, with the same four α and 3 seeds, the screened model gets 97.0 / 93.2 / 91.7 / 96.2.
+
+### More bands
+
+Does the same four-α grid still separate finer splits? We cut the dragon's spectrum into 5 and 6 bands (cuts at the
+largest eigenvalue gap near modes 25, 76, 230, 700 and 25, 58, 132, 305, 700) and kept everything else fixed. Mean
+band R² over 3 seeds:
+
+| model | 4 bands | 5 bands | 6 bands |
+|---|---|---|---|
+| screened PoissonNet, α = 1, 10, 100, 1000 | 94.5 | 93.1 | 90.4 |
+| DiffusionNet, K = 128 | – | 76.9 | 75.8 |
+| DiffusionNet, K = 64 | – | 65.3 | 61.6 |
+
+With 6 bands the screened model stays at 87.6 or above on every band. DiffusionNet does well up to roughly its basis
+size and then drops: with 6 bands one cut falls at mode 127, and K = 128 gets 93.4 on the band below it and 46 two
+bands higher. A least-squares estimate of what polynomials of the four filter responses can separate
+(`scripts/capacity.py`) predicted 85.8 for 6 bands; the trained networks do better on every band. Per-band tables and
+run files are in `results/more_bands/`, and the Colab cell that ran them is `notebooks/cells/more_bands.py`.
 
 ## Power spectrum on real geometry
 

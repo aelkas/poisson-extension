@@ -671,4 +671,34 @@ L_{ij}=-\tfrac12(\cot\alpha_{ij}+\cot\beta_{ij})
 \centering{\Large\color{acc} Thank you}
 \end{frame}
 
+
+%--------------------------------------------------------------- backup
+\begin{frame}{Backup: more bands (dragon) \ours}
+\centering\scriptsize
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\multicolumn{8}{@{}l}{\textbf{5 bands}, cuts at modes 29 / 81 / 228 / 702 \quad (pointwise floor 20\%)}\\
+& B1 & B2 & B3 & B4 & B5 & & mean\\
+\midrule
+screened $\{1,10,100,1000\}$ & 96.3 & 92.4 & 91.2 & 90.9 & 94.8 & & \textbf{93.1}\\
+DiffNet $K{=}128$ & 96.8 & 92.8 & 83.1 & 52.6 & 59.1 & & 76.9\\
+DiffNet $K{=}64$ & 96.8 & 86.6 & 58.9 & 40.3 & 44.0 & & 65.3\\
+\midrule
+\multicolumn{8}{@{}l}{\textbf{6 bands}, cuts at modes 29 / 53 / 127 / 302 / 702 \quad (pointwise floor 16.7\%)}\\
+& B1 & B2 & B3 & B4 & B5 & B6 & mean\\
+\midrule
+screened $\{1,10,100,1000\}$ & 95.0 & 87.6 & 88.0 & 88.9 & 88.3 & 94.5 & \textbf{90.4}\\
+DiffNet $K{=}128$ & 95.3 & 91.4 & 93.4 & 76.6 & 45.6 & 52.7 & 75.8\\
+DiffNet $K{=}64$ & 95.4 & 94.0 & 70.9 & 38.8 & 34.0 & 36.7 & 61.6\\
+\bottomrule
+\end{tabular}
+\raggedright\vspace{0.6em}
+\small
+\begin{itemize}
+\item Same untuned $\alpha$ grid: every screened band $\ge 87.6$ (4 bands: mean 94.5).
+\item DiffusionNet peaks on the band whose upper cut sits near $K$, then drops.
+\end{itemize}
+\smallnote{Empirical robustness check: 3 seeds, std $\le1.3$. No official PoissonNet run at 5/6 bands.}
+\end{frame}
+
 \end{document}
