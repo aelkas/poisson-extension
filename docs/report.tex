@@ -239,7 +239,7 @@ Four readings.
 \end{itemize}
 
 \begin{ifasked}
-\emph{``What about more eigenvectors?''} With $K=128$ DiffusionNet scores 97.0 / 94.5 / 79.6 / 81.6 on the icosphere, 97.0 / 95.7 / 75.3 / 76.5 on the dragon and 97.6 / 96.5 / 75.9 / 76.9 on Lucy (3 seeds each). With $K=256$ it scores 97.0 / 93.4 / 89.8 / 92.7 on the icosphere (one seed). The high bands climb as the basis grows, which is the cut-off at work.
+\emph{``What about more eigenvectors?''} With $K=128$ DiffusionNet scores 97.0 / 94.5 / 79.6 / 81.6 on the icosphere, 97.0 / 95.7 / 75.3 / 76.5 on the dragon and 97.6 / 96.5 / 75.9 / 76.9 on Lucy (3 seeds each). Going from $K=64$ to $K=128$ lifts the high bands from 50--60\% to 75--82\%: the cut-off at work. They still fall short of the low bands, because modes above 128 remain outside the basis.
 \end{ifasked}
 
 \begin{caveat}
