@@ -1,0 +1,172 @@
+%=====================================================================
+\section{Two structural properties}
+\label{sec:theory}
+
+This section proves two properties that the rest of the report uses implicitly: the network does not depend on how the vertices are numbered, and it cannot pass information between connected components. Both are stated for the official code, and we say exactly where the code departs from the clean statement.
+
+\subsection*{Notation}
+The mesh has vertices $V=\{1,\dots,n\}$ with positions $X\in\R^{n\times 3}$, and faces $F=\{1,\dots,m\}$, each given as an ordered triple $t=(t_0,t_1,t_2)$ of vertex indices. The order of the triple fixes the orientation of the face. Vertex features are matrices $s\in\R^{n\times c}$, one row per vertex. Face vector features are stored, as in the code, in the interleaved layout $f\in\R^{2m\times c}$: rows $2t$ and $2t+1$ hold the two coordinates of the tangent vector on face $t$, which we also read as one complex number per face and channel.
+
+The operators are those built by the official code (\texttt{torch\_mesh\_ops}):
+\begin{itemize}
+\item $G\in\R^{2m\times n}$, the intrinsic gradient. For face $t$, the kernel lays the triangle out in the plane from its three edge lengths, with $t_0$ at the origin, $t_1$ on the positive $x$-axis and $t_2$ in the upper half-plane, and writes the $2\times 3$ block $[\nabla\phi_{t_0},\nabla\phi_{t_1},\nabla\phi_{t_2}]$ into rows $2t,2t+1$ and columns $t_0,t_1,t_2$.
+\item $M_F=\operatorname{diag}(A_1,A_1,A_2,A_2,\dots)\in\R^{2m\times 2m}$, the face areas, each repeated for the two coordinates.
+\item $M_V=\operatorname{diag}(m_1,\dots,m_n)$, the lumped vertex areas $m_i=\tfrac13\sum_{t\ni i}A_t$.
+\item $L=G^{\mathsf T}M_FG$, the cotangent Laplacian.
+\item $\mathcal A\in\R^{m\times n}$, face averaging: $(\mathcal As)_t=\tfrac13(s_{t_0}+s_{t_1}+s_{t_2})$, used to feed the modulation.
+\end{itemize}
+A block of the official network (Sections~3--5) computes, for input $s$:
+\[
+\begin{gathered}
+g=Gs,\qquad f=\Phi_\theta\big(g,\ \mathcal As\big)\ \text{face by face},\qquad u=(L+\varepsilon I)^{-1}G^{\mathsf T}M_Ff,\\ u\leftarrow u-\mathbf 1\,\frac{\mathbf m^{\mathsf T}u}{\mathbf m^{\mathsf T}\mathbf 1},\quad s\leftarrow s+\mathrm{MLP}_\theta([s,u]),
+\end{gathered}
+\]
+with $\mathbf m=(m_1,\dots,m_n)^{\mathsf T}$ and $\varepsilon=10^{-6}$. In the screened variant, $(L+\varepsilon I)^{-1}$ is replaced by $(L+\alpha_jM_V)^{-1}$ on channel group $j$.
+
+
+%---------------------------------------------------------------------
+\subsection{Invariance to the numbering of vertices and faces}
+
+\paragraph{Relabelling.} Let $\pi$ be a permutation of $V$ and $\tau$ a permutation of $F$. The relabelled mesh has positions $X'$ with $X'_{\pi(i)}=X_i$, and face $\tau(t)$ of the new mesh is the triple $(\pi(t_0),\pi(t_1),\pi(t_2))$: each face is renamed vertex by vertex, keeping the order of its triple, and moved to a new position in the list. This is the \emph{induced} relabelling of the faces. Write $P\in\R^{n\times n}$ for the permutation matrix with $(Ps)_{\pi(i)}=s_i$, $Q\in\R^{m\times m}$ for the one of $\tau$, and $Q_2=Q\otimes I_2$ for its action on interleaved face vectors. All three are orthogonal: $P^{\mathsf T}P=I$.
+
+\begin{lemma}[The operators are conjugated]\label{lem:ops}
+For the relabelled mesh,
+\[
+G'=Q_2\,G\,P^{\mathsf T},\qquad M_F'=Q_2M_FQ_2^{\mathsf T},\qquad M_V'=PM_VP^{\mathsf T},\qquad L'=PLP^{\mathsf T},\qquad \mathcal A'=Q\,\mathcal A\,P^{\mathsf T},
+\]
+and for every $\varepsilon,\alpha\ge0$ for which the inverses exist,
+\[
+(L'+\varepsilon I)^{-1}=P(L+\varepsilon I)^{-1}P^{\mathsf T},\qquad (L'+\alpha M_V')^{-1}=P(L+\alpha M_V)^{-1}P^{\mathsf T}.
+\]
+\end{lemma}
+
+\begin{proof}
+Face $\tau(t)$ of the new mesh has the same three vertex positions as face $t$, in the same order. Its edge lengths, area and planar layout are therefore the same, and the kernel writes the same $2\times3$ block of values, into rows $2\tau(t),2\tau(t)+1$ instead of $2t,2t+1$ and columns $\pi(t_0),\pi(t_1),\pi(t_2)$ instead of $t_0,t_1,t_2$. Moving rows by $\tau$ is left multiplication by $Q_2$, and renaming columns by $\pi$ is right multiplication by $P^{\mathsf T}$: this is $G'=Q_2GP^{\mathsf T}$. The same argument gives $M_F'$ (diagonal entries moved by $\tau$), $M_V'$ (vertex $\pi(i)$ collects the same faces as $i$) and $\mathcal A'$ (the average of three values does not depend on which slot holds which). Then
+\[
+L'=G'^{\mathsf T}M_F'G'=PG^{\mathsf T}Q_2^{\mathsf T}\,Q_2M_FQ_2^{\mathsf T}\,Q_2GP^{\mathsf T}=PLP^{\mathsf T}.
+\]
+Finally $L'+\varepsilon I=P(L+\varepsilon I)P^{\mathsf T}$ because $PIP^{\mathsf T}=I$, and $L'+\alpha M_V'=P(L+\alpha M_V)P^{\mathsf T}$; the inverse of $PAP^{\mathsf T}$ is $PA^{-1}P^{\mathsf T}$ since $P^{-1}=P^{\mathsf T}$.
+\end{proof}
+
+\begin{theorem}[Permutation equivariance]\label{thm:perm}
+For every choice of weights, the official PoissonNet, with any head, and the screened variant satisfy
+\[
+\mathrm{Net}(X',F';\,Ps)=P\,\mathrm{Net}(X,F;\,s)
+\]
+for outputs on vertices. Outputs on faces are permuted by $Q$, and outputs pooled over the whole mesh (classification) are unchanged.
+\end{theorem}
+
+\begin{proof}
+We show that every operation in the network maps relabelled inputs to relabelled outputs; the theorem follows by composing them. Primes denote quantities computed on the relabelled mesh from the relabelled input $s'=Ps$.
+\begin{enumerate}
+\item \emph{Per-vertex maps} (input lift, block MLPs, LayerScale, linear head) act on each row separately with the same weights, so $\varphi(Ps)=P\varphi(s)$.
+\item \emph{Gradient and face averaging.} $g'=G's'=Q_2GP^{\mathsf T}Ps=Q_2g$, and likewise $\mathcal A's'=Q\mathcal As$ (Lemma~\ref{lem:ops}).
+\item \emph{The face edit.} On each face, the modulation MLP reads that face's averaged features and multiplies that face's vectors; the complex layers act on that face's $C$ complex numbers with weights shared by all faces. An operation applied face by face with shared weights commutes with moving faces around: $f'=Q_2f$.
+\item \emph{Right-hand side.} $G'^{\mathsf T}M_F'f'=PG^{\mathsf T}Q_2^{\mathsf T}Q_2M_FQ_2^{\mathsf T}Q_2f=P\,G^{\mathsf T}M_Ff$.
+\item \emph{Solve.} By Lemma~\ref{lem:ops}, $u'=P(L+\varepsilon I)^{-1}P^{\mathsf T}P\,G^{\mathsf T}M_Ff=Pu$, and the same for each screened solve.
+\item \emph{Mean removal.} $\mathbf m'=P\mathbf m$, so $\mathbf m'^{\mathsf T}u'=\mathbf m^{\mathsf T}P^{\mathsf T}Pu=\mathbf m^{\mathsf T}u$ and $\mathbf m'^{\mathsf T}\mathbf 1=\mathbf m^{\mathsf T}\mathbf 1$. The subtracted constant is unchanged, and $P\mathbf 1=\mathbf 1$.
+\item \emph{Optional pieces.} The inner-product features take a dot product per face, then an area-weighted average over the faces around each vertex: both steps are relabelled like $\mathcal A$. The optional normalisation computes per-channel means and variances over all vertices, which are sums and do not depend on the order. The global-mean readout is such a sum too, hence invariant.
+\item \emph{NJF head.} It is a block without the vertex MLP, plus the skip connection $G'X'=Q_2GP^{\mathsf T}PX=Q_2\,GX$; it is equivariant by items 2--6.\qedhere
+\end{enumerate}
+\end{proof}
+
+\begin{remark}[What the statement does not cover]\leavevmode
+\begin{itemize}
+\item \emph{Round-off.} The identities hold in exact arithmetic. The sparse Cholesky factorisation reorders unknowns to limit fill-in, so the two runs perform different floating-point operations and agree only up to round-off.
+\item \emph{Dropout and DropPath} draw random masks per vertex; they are equivariant in distribution, not sample by sample. They are off at evaluation.
+\item \emph{Rotating a face's own triple}, $(t_0,t_1,t_2)\mapsto(t_1,t_2,t_0)$, changes the planar layout: the first axis now follows edge $t_1t_2$. The stored coordinates of every vector on that face are rotated by the same angle $\varphi_t$, that is, multiplied by $e^{-i\varphi_t}$, so $G'=R\,Q_2GP^{\mathsf T}$ with $R$ block-diagonal of $2\times2$ rotations. The output is still unchanged: the modulation multiplies by $\rho e^{i\theta}$ with $\theta$ computed from scalars, $W$ acts on channels with the same phase on every channel of a face, and the nonlinearity reads lengths, so all of them commute with $R$; and $R^{\mathsf T}M_FR=M_F$ because both coordinates of a face carry the same area. This is the basis-independence of Section~4, proved in the same way.
+\item \emph{Reversing a face's orientation}, $(t_0,t_1,t_2)\mapsto(t_0,t_2,t_1)$, is not covered. The layout is then reflected, which acts on the stored coordinates as $z\mapsto e^{i\varphi_t}\bar z$. Complex multiplication does not commute with conjugation: one checks that reversing \emph{every} face gives the same output as the original mesh with the parameters $(W,\theta)$ replaced by $(\bar W,-\theta)$. That is a different network, so the output changes. Reversing only some faces breaks the consistent orientation that the discrete Stokes identity $G^{\mathsf T}M_FJG=0$ of Section~4 relies on. The code assumes consistently oriented input.
+\item \emph{Input features.} The theorem is about the network. With xyz inputs the input is relabelled with the mesh, so the statement applies as is. HKS inputs are also equivariant, because they are built from spectral projectors, which do not depend on the choice of eigenvectors.
+\end{itemize}
+\end{remark}
+
+\noindent So the numbering of vertices and faces is not information the network can use. Only the connectivity, the edge lengths and the orientation enter.
+
+%---------------------------------------------------------------------
+\subsection{No communication between connected components}
+
+\paragraph{Functions of the Laplacian.} Several of the operators in this report are ``functions of the Laplacian''. Here is what that means concretely. On a mesh, the generalised eigenproblem
+\[
+L\psi_k=\lambda_k M_V\psi_k,\qquad \psi_k^{\mathsf T}M_V\psi_l=\delta_{kl},\qquad 0=\lambda_0\le\lambda_1\le\dots\le\lambda_{n-1},
+\]
+has $n$ solutions. For any function $g:[0,\infty)\to\R$, define
+\[
+g(\Delta)\,s:=\sum_{k=0}^{n-1}g(\lambda_k)\,\langle s,\psi_k\rangle_{M_V}\,\psi_k
+=\Big(\sum_{k}g(\lambda_k)\,\psi_k\psi_k^{\mathsf T}\Big)M_V\,s .
+\]
+In words: decompose $s$ into eigenvectors, multiply the coefficient of $\psi_k$ by the number $g(\lambda_k)$, and recombine. Examples:
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+operator & $g(\lambda)$\\
+\midrule
+heat flow for time $t$ (DiffusionNet) & $e^{-t\lambda}$\\
+screened solve on gradient data, $(L+\alpha M_V)^{-1}L$ & $\lambda/(\lambda+\alpha)$\\
+screened solve on any right-hand side, $(L+\alpha M_V)^{-1}M_V$ & $1/(\lambda+\alpha)$\\
+Poisson solve on mean-zero data, $L^{+}M_V$ & $1/\lambda$ for $\lambda>0$, and $0$ at $\lambda=0$\\
+DiffusionNet's truncation to $K$ eigenvectors & $g(\lambda_k)=0$ for $k\ge K$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The formula does not depend on which eigenvectors were picked inside an eigenspace: grouping equal eigenvalues, $g(\Delta)=\sum_{\mu}g(\mu)\,P_\mu$, where $P_\mu$ is the $M_V$-orthogonal projector onto the eigenspace $\ker(L-\mu M_V)$, which is defined without choosing a basis.
+
+\begin{remark}[Why the continuous statement says ``$g$ bounded and Borel'']
+On the smooth surface there are infinitely many eigenpairs and the sum becomes a series. Two conditions make it meaningful. \emph{Bounded:} if $|g|\le C$ on the eigenvalues, Parseval gives $\|g(\Delta)s\|_{L^2}\le C\|s\|_{L^2}$, so the series converges for every $s\in L^2$. Only the values of $g$ \emph{on the spectrum} matter: $1/\lambda$ is unbounded near $0$, but on a compact connected surface no eigenvalue lies in $(0,\lambda_1)$, so it is bounded where it is used. \emph{Borel} means measurable. It is the condition under which the general spectral theorem defines $g(\Delta)=\int g(\lambda)\,dE(\lambda)$, an integral against the spectral measure $E$ of $\Delta$, which assigns to each set of numbers the projector onto the corresponding eigenspaces. For a compact surface, and a fortiori for a mesh, that measure is a sum of point masses at the eigenvalues, and the integral is exactly the sum above. So for this report: ``$g$ bounded and Borel'' can be read as ``any reasonable function, used only through its values at the eigenvalues''.
+\end{remark}
+
+\paragraph{Components.} Suppose the mesh has connected components $V=V_1\sqcup\dots\sqcup V_r$, where a component is a connected piece of the vertex--edge graph. No face, and hence no edge, joins two components. By Theorem~\ref{thm:perm} we may number the vertices component by component, and the faces likewise, without changing the output. Then
+\[
+G=\begin{pmatrix}G_1&&\\&\ddots&\\&&G_r\end{pmatrix},\quad
+M_F,\ M_V,\ \mathcal A\ \text{block-diagonal},\quad
+L=\begin{pmatrix}L_1&&\\&\ddots&\\&&L_r\end{pmatrix},
+\]
+because every entry of these matrices couples only vertices and faces that share a face.
+
+\begin{lemma}\label{lem:blockfun}
+Every function of the Laplacian is block-diagonal: $g(\Delta)=g(\Delta_1)\oplus\dots\oplus g(\Delta_r)$, where $\Delta_k$ is the Laplacian of component $k$ alone. So are $(L+\varepsilon I)^{-1}$ and $(L+\alpha M_V)^{-1}$.
+\end{lemma}
+
+\begin{proof}
+$L-\mu M_V$ is block-diagonal, so its kernel is the direct sum of the kernels of its blocks: every eigenspace splits as $\ker(L-\mu M_V)=\bigoplus_k\ker(L_k-\mu M_{V,k})$, with the pieces supported on disjoint vertex sets and therefore $M_V$-orthogonal. The projector onto an orthogonal direct sum is the sum of the projectors onto the pieces, so each $P_\mu$ is block-diagonal, and so is $\sum_\mu g(\mu)P_\mu$. This holds even when two components share an eigenvalue, for instance $\mu=0$, whose eigenspace is spanned by the indicators of the components, which is why the basis-free form with $P_\mu$ is used. For the two inverses: the inverse of an invertible block-diagonal matrix is block-diagonal.
+\end{proof}
+
+\begin{theorem}[Exact decoupling]\label{thm:decouple}
+Let a network be any composition of
+\begin{enumerate}
+\item maps applied at each vertex or at each face separately, with shared weights (MLPs, nonlinearities, the modulation, the complex layers);
+\item the local linear operators $G$, $G^{\mathsf T}M_F$, $\mathcal A$ and the face-to-vertex averaging;
+\item block-diagonal linear operators, in particular functions of the Laplacian, $(L+\varepsilon I)^{-1}$ and $(L+\alpha M_V)^{-1}$;
+\item mean removal computed separately on each component.
+\end{enumerate}
+Then the output on $V_k$ depends only on the input on $V_k$ and on the geometry of component $k$.
+\end{theorem}
+
+\begin{proof}
+Call an intermediate quantity \emph{separated} if its restriction to the vertices or faces of component $k$ is a function of $s|_{V_k}$ alone, for every $k$. The input is separated. Each of the four kinds of operation maps separated quantities to separated quantities: (1) acts on one vertex or face at a time; (2) and (3) are block-diagonal, so the block of the output on component $k$ is the block of the operator times the block of the input; (4) subtracts from component $k$ a constant computed from component $k$. By induction on the number of operations, the output is separated.
+\end{proof}
+
+\begin{corollary}[What this says about the models in this report]\leavevmode
+\begin{itemize}
+\item \emph{DiffusionNet} (heat flow by truncated spectral filters, spatial gradients, vertex MLPs) and the \emph{screened PoissonNet} are exactly decoupled. For the screened model, the code subtracts one global area-weighted mean, but that mean is already zero on every component: summing $(L+\alpha M_V)u=G^{\mathsf T}M_Ff$ against the indicator $\mathbf 1_{V_k}$ gives $\mathbf 1_{V_k}^{\mathsf T}Lu=0$ and $\mathbf 1_{V_k}^{\mathsf T}G^{\mathsf T}M_Ff=(G\mathbf 1_{V_k})^{\mathsf T}M_Ff=0$, hence $\alpha\,\mathbf 1_{V_k}^{\mathsf T}M_Vu=0$. The subtraction removes nothing, and item~4 holds.
+\item \emph{The official PoissonNet} is decoupled except for one number per channel per block. The same summation with $(L+\varepsilon I)$ gives $\mathbf 1_{V_k}^{\mathsf T}u=0$: a zero \emph{plain} sum on each component, not a zero area-weighted mean. The code then subtracts the area-weighted mean over the whole mesh, a single constant that mixes all components. Replacing it by a per-component mean removal makes the official network exactly decoupled.
+\item \emph{A classification head} that averages over the whole mesh is a global readout, outside the theorem by design.
+\end{itemize}
+\end{corollary}
+
+\paragraph{What a global readout can and cannot add.} Global pooling is intrinsic and does pass information between components, so the strong claim ``no intrinsic method communicates across components'' is false. What remains true is weaker, and holds for every intrinsic architecture. Let $\mathcal S=\mathcal S_1\sqcup\mathcal S_2$ be a surface with two components embedded in $\R^3$ by $\iota$, with induced metric $g$. Call a method $\mathcal F$ \emph{intrinsic} if it depends on the embedding only through $(\mathcal S,g)$ and commutes with isometries: $\mathcal F_{(\mathcal S',g')}(f\circ\varphi^{-1})=\mathcal F_{(\mathcal S,g)}(f)\circ\varphi^{-1}$ for every isometry $\varphi$.
+
+\begin{theorem}[No relative position]\label{thm:A}
+If $\iota'$ equals $\iota$ on $\mathcal S_1$ and $R\circ\iota$ on $\mathcal S_2$ for a rigid motion $R$ of $\R^3$, every intrinsic method gives the same output for $\iota$ and $\iota'$.
+\end{theorem}
+\begin{proof}
+$R$ preserves the Euclidean inner product, so $\iota'$ induces the same metric $g$. The input $(\mathcal S,g,f)$ is the same in both cases.
+\end{proof}
+
+\begin{theorem}[The other component is seen only up to its symmetries]\label{thm:Aprime}
+If $\sigma$ is an isometry of $\mathcal S_2$, then $\mathcal F(f_1\sqcup f_2\circ\sigma^{-1})|_{\mathcal S_1}=\mathcal F(f_1\sqcup f_2)|_{\mathcal S_1}$.
+\end{theorem}
+\begin{proof}
+$\Phi=\mathrm{id}\sqcup\sigma$ is an isometry of $\mathcal S$ that is the identity on $\mathcal S_1$; apply equivariance and restrict to $\mathcal S_1$.
+\end{proof}
+
+\noindent For example, if $\mathcal S_2$ is a round sphere, $\mathcal S_1$ can see at most rotation-invariant summaries of $f_2$, such as its energy in each spherical-harmonic degree; where a bump sits on the sphere is invisible from $\mathcal S_1$. Together: without global readout, PDE networks pass nothing between components (Theorem~\ref{thm:decouple}); with it, they pass only isometry-invariant summaries (Theorem~\ref{thm:Aprime}), and never relative position (Theorem~\ref{thm:A}). Any method that needs relative position must use the embedding in $\R^3$, which is why we list cross-component communication as future work rather than as something an intrinsic fix could solve.

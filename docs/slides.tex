@@ -1,0 +1,674 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usetheme{default}
+\usefonttheme{professionalfonts}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,fit,backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% ---------- look ----------
+\definecolor{acc}{HTML}{2C5AA0}
+\definecolor{accsoft}{HTML}{E6EDF8}
+\definecolor{warm}{HTML}{C2571A}
+\definecolor{ok}{HTML}{2F7D5B}
+\definecolor{ink}{HTML}{1B2230}
+\definecolor{muted}{HTML}{5B6577}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{frametitle}{fg=acc}
+\setbeamercolor{title}{fg=acc}
+\setbeamercolor{structure}{fg=acc}
+\setbeamercolor{alerted text}{fg=warm}
+\setbeamerfont{frametitle}{series=\bfseries,size=\Large}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{itemize items}{\color{acc}\textbullet}
+\setbeamertemplate{footline}{\hfill{\color{muted}\scriptsize\insertframenumber\hspace{1.2em}}\vspace{0.6em}}
+\setbeamertemplate{frametitle}{\vspace{0.5em}\insertframetitle\par\vspace{-0.2em}{\color{acc!30}\rule{\linewidth}{0.6pt}}}
+
+\tikzset{box/.style={draw=#1,fill=#1!8,rounded corners=3pt,minimum height=1.35cm,text width=2.05cm,align=center,font=\small},
+  box/.default=acc, arr/.style={-{Stealth[length=2.2mm]},thick,muted}, lab/.style={font=\scriptsize,muted,align=center}}
+\newcommand{\R}{\mathbb R}
+\newcommand{\C}{\mathbb C}
+\newcommand{\ours}{{\color{ok}\scriptsize\textsf{[our runs]}}}
+\newcommand{\paper}{{\color{muted}\scriptsize\textsf{[paper]}}}
+\newcommand{\smallnote}[1]{{\color{muted}\footnotesize #1}}
+\newcommand{\keybox}[1]{\begin{center}\colorbox{accsoft}{\parbox{0.9\linewidth}{\centering #1}}\end{center}}
+
+\title{PoissonNet}
+\subtitle{A Local--Global Approach for Learning on Surfaces}
+\author{Maesumi, Makadia, Groueix, Kim, Ritchie, Aigerman\\[2pt]\small ACM TOG / SIGGRAPH Asia 2025}
+\date{\small Presented by Antoine Kassis and Aleksa Samardzija}
+
+\begin{document}
+
+%--------------------------------------------------------------- 1
+\begin{frame}[plain]
+\vspace{0.4em}
+\begin{center}
+{\color{acc}\Huge\bfseries PoissonNet}\\[4pt]
+{\large A Local--Global Approach for Learning on Surfaces}\\[6pt]
+{\footnotesize Maesumi, Makadia, Groueix, Kim, Ritchie, Aigerman \quad·\quad ACM TOG / SIGGRAPH Asia 2025}\\[8pt]
+\includegraphics[width=0.92\linewidth]{teaser.png}\\[2pt]
+{\footnotesize\color{muted} Teaser figure from the paper. \quad Presented by Antoine Kassis and Aleksa Samardzija}
+\end{center}
+\end{frame}
+
+%--------------------------------------------------------------- 2
+\begin{frame}{Surfaces as meshes}
+\begin{columns}[T]
+\begin{column}{0.55\linewidth}
+\begin{itemize}
+\item A smooth surface $\mathcal S$ is approximated by a triangle mesh $(V,F)$.
+\item Hypothesis: as triangles shrink, mesh quantities converge to the smooth ones.
+\item A function = one value per vertex, affine on each face:\\[2pt]
+\centerline{$s=\sum_i s_i\,\phi_i,\qquad \phi_i$ = hat function}
+\item These span $V_h$, with $\dim V_h=|V|$.
+\end{itemize}
+\vspace{0.4em}
+\textbf{Three operators do everything}
+\begin{itemize}
+\item gradient $G$: vertex values $\to$ one tangent vector per face
+\item areas $M_F$ (faces), $M_V$ (vertices)
+\item cotangent Laplacian $L=G^{\mathsf T}M_FG$
+\end{itemize}
+\end{column}
+\begin{column}{0.42\linewidth}
+\centering
+\begin{tikzpicture}[scale=1.25]
+ \coordinate (c) at (0,0);
+ \foreach \a/\n in {0/a,60/b,120/c2,180/d,240/e,300/f} \coordinate (\n) at (\a:1.5);
+ \fill[accsoft] (a)--(b)--(c2)--(d)--(e)--(f)--cycle;
+ \foreach \n/\m in {a/b,b/c2,c2/d,d/e,e/f,f/a} {\draw[muted] (\n)--(\m); \draw[muted] (c)--(\n);}
+ % hat function tent
+ \foreach \n in {a,b,c2,d,e,f} \draw[acc,thick] ($(c)+(0,1.4)$)--(\n);
+ \draw[acc,dashed] (c)--($(c)+(0,1.4)$);
+ \fill[acc] ($(c)+(0,1.4)$) circle (1.5pt) node[above] {\small $\phi_i=1$};
+ \fill (c) circle (1.2pt) node[below right] {\small $i$};
+ \node[muted] at (0,-1.75) {\small $\phi_i=0$ on the one-ring boundary};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+%--------------------------------------------------------------- 3
+\begin{frame}{What a network on meshes should do}
+\begin{itemize}
+\item \textbf{Not care about the triangulation}: same shape, different mesh $\Rightarrow$ same answer.
+\item \textbf{See far}: a label often depends on the whole shape, not a one-ring.
+\item \textbf{Scale}: meshes with $10^5$--$10^6$ faces.
+\end{itemize}
+\vspace{0.6em}
+No regular grid, no canonical orientation $\Rightarrow$ CNNs don't transfer.
+
+\keybox{Build the layers from the surface's own differential operators.}
+\end{frame}
+
+%--------------------------------------------------------------- 4
+\begin{frame}{DiffusionNet (Sharp et al.\ 2022)}
+\begin{columns}[T]
+\begin{column}{0.52\linewidth}
+Block = \textbf{learned diffusion} + gradient features + per-vertex MLP.
+\[
+\partial_t u=\Delta u,\qquad u(0)=s
+\]
+\centerline{\small diffusion time $t=t_c$ learned per channel}
+Spectral acceleration with $K$ precomputed eigenpairs $L\psi_k=\lambda_kM_V\psi_k$:
+\[
+u=\sum_{k\le K}e^{-\lambda_k t}\,\langle s,\psi_k\rangle_{M_V}\,\psi_k
+\]
+\smallnote{small $t$: local averaging \quad large $t$: wide receptive field}
+\end{column}
+\begin{column}{0.45\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=6.6cm,height=4.6cm,xmode=log,xmin=1,xmax=2000,ymin=0,ymax=1.08,
+  xlabel={eigenvalue $\lambda$},ylabel={multiplier},axis lines=left,
+  tick label style={font=\scriptsize},label style={font=\scriptsize},
+  legend style={font=\tiny,draw=none,fill=white,at={(0.98,0.98)},anchor=north east}]
+\addplot[acc,thick,domain=1:60,samples=80]{exp(-0.01*x)};
+\addplot[acc!50,thick,domain=1:60,samples=80]{exp(-0.05*x)};
+\addplot[warm,very thick] coordinates {(60,0) (2000,0)};
+\draw[warm,dashed] (axis cs:60,0)--(axis cs:60,1.05);
+\node[warm,font=\tiny,anchor=south west] at (axis cs:65,0.25) {$\lambda_K$: cut-off};
+\legend{$t=0.01$,$t=0.05$,dropped}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+%--------------------------------------------------------------- 5
+\begin{frame}{DiffusionNet: two limitations}
+\begin{enumerate}
+\item \textbf{Spectral cut-off.} Modes above $K$ are dropped by the diffusion.\\
+\smallnote{$K=128$ on a 15k-vertex mesh: $<1\%$ of the spectrum, and less as the mesh is refined.}
+\item \textbf{Heat is low-pass.} $e^{-\lambda t}\le 1$ damps fine detail more; as $t\to\infty$, $u\to$ mean.
+\end{enumerate}
+\vspace{0.5em}
+High frequencies still pass through the residual and the MLP, but only \emph{locally}:\\
+they can be carried, not filtered globally.
+
+\vspace{0.6em}
+\textbf{Cost}: eigenbasis precompute. Reposing experiment: \textbf{+9 h, +80 GB}. \paper
+\end{frame}
+
+%--------------------------------------------------------------- 6
+\begin{frame}{PoissonNet: learn in the gradient domain}
+\keybox{\large Edit gradients locally, then find the function whose gradient best matches the edit.}
+\vspace{0.5em}
+\begin{itemize}
+\item Local step: a small network changes each face's gradient vector.
+\item Global step: a Poisson solve integrates the edited field back to a scalar function.
+\item One face's edit can change the output everywhere on the surface.
+\end{itemize}
+\end{frame}
+
+%--------------------------------------------------------------- 7
+\begin{frame}{One Poisson block}
+\centering
+\begin{tikzpicture}
+\node[box=muted] (s) {features\\ $s\in\R^{|V|\times C}$\\[-1pt]{\scriptsize on vertices}};
+\node[box,right=0.42cm of s] (g) {\textbf{differentiate}\\ $g=Gs$\\[-1pt]{\scriptsize on faces}};
+\node[box=warm,right=0.42cm of g] (e) {\textbf{edit}\\ {\footnotesize $f_t=\Phi(g_t,s_{\text{face}})$}\\[-1pt]{\scriptsize learned}};
+\node[box=ok,right=0.42cm of e] (p) {\textbf{integrate}\\ $Lu=G^{\mathsf T}M_Ff$\\[-1pt]{\scriptsize global}};
+\node[box=warm,right=0.42cm of p] (m) {\textbf{update}\\ {\footnotesize $s{+}\mathrm{MLP}([s,u])$}\\[-1pt]{\scriptsize learned}};
+\draw[arr] (s)--(g); \draw[arr] (g)--(e); \draw[arr] (e)--(p); \draw[arr] (p)--(m);
+\draw[arr] (s.north) to[out=35,in=145] node[lab,above]{residual: $s$ is kept} (m.north);
+\node[lab,below=0.25cm of g] {local\\ no params};
+\node[lab,below=0.25cm of e] {local\\ per face};
+\node[lab,below=0.25cm of p] {\textbf{only global step}\\ no params};
+\node[lab,below=0.25cm of m] {local\\ per vertex};
+\end{tikzpicture}
+
+\vspace{0.6em}
+\begin{itemize}
+\item Mean of $u$ removed (area-weighted): $u$ is defined up to a constant.
+\item $L^{-1}$ is a Green's function: ``global attention'' with weights fixed by the geometry.
+\end{itemize}
+\end{frame}
+
+%--------------------------------------------------------------- 8
+\begin{frame}{What the solve computes}
+\[
+u=\arg\min_{v\in V_h}\int_{\mathcal S}\|\nabla v-f\|^2\,dA
+\quad\Longleftrightarrow\quad
+G^{\mathsf T}M_F(Gu-f)=0
+\quad\Longleftrightarrow\quad
+Lu=G^{\mathsf T}M_Ff
+\]
+\begin{itemize}
+\item Least-squares integration: prescribe local gradients, recover the best global function.
+\item Hodge view: $f=\nabla u+\text{rotational}+\text{harmonic}$. The solve keeps $\nabla u$, discards the rest.
+\item Zero-Neumann boundary condition is the \emph{natural} condition of the minimisation: holes need no special care.
+\end{itemize}
+\end{frame}
+
+%--------------------------------------------------------------- 9
+\begin{frame}{Galerkin view: best approximation on the mesh}
+Smooth problem: find $u\in H^1(\mathcal S)$ with
+\[
+a(u,v):=\int\langle\nabla u,\nabla v\rangle=\int\langle f,\nabla v\rangle\qquad\forall v\in H^1 .
+\]
+Mesh problem: same, restricted to $V_h\subset H^1$, $\dim V_h=|V|$. In the hat basis this is $Lu_h=G^{\mathsf T}M_Ff$.
+\vspace{-0.2em}
+\[
+\text{subtract:}\quad a(u-u_h,v_h)=0\ \ \forall v_h\in V_h\qquad\text{(Galerkin orthogonality)}
+\]
+\[
+\Rightarrow\quad\|\nabla(u-u_h)\|_{L^2}=\min_{v_h\in V_h}\|\nabla(u-v_h)\|_{L^2}\qquad\text{(Céa's lemma)}
+\]
+\begin{itemize}
+\item $u_h$ = orthogonal projection of $u$ for the \textbf{energy} inner product $a$ ($H^1$ seminorm), not $L^2$.
+\item Modulo constants (one per connected component) $\Rightarrow$ mean subtraction.
+\item ``Best on this mesh'' $\ne$ ``good'': angles near $180^\circ$ ruin the best; mesh $\ne$ surface adds a geometric error.
+\end{itemize}
+\end{frame}
+
+%--------------------------------------------------------------- 10
+\begin{frame}{Tangent vectors as complex numbers}
+\begin{columns}[T]
+\begin{column}{0.55\linewidth}
+\begin{itemize}
+\item On face $t$, store a tangent vector as $a+ib$ in a basis $(e_1,Je_1)$; $J$ = quarter turn in the face, $Jw=n_t\times w$.
+\item $J$ acts as multiplication by $i$.
+\item $e_1$ is arbitrary: changing it multiplies all coordinates by $e^{-i\varphi}$.
+\item $\rho e^{i\theta}$ commutes with that: ``scale by $\rho$, turn by $\theta$'' is basis-free.
+\end{itemize}
+\keybox{Equivariant edit $\Rightarrow$ $u$ is invariant to the per-face bases\\ (divergence is coordinate-free).}
+\end{column}
+\begin{column}{0.42\linewidth}
+\centering
+\begin{tikzpicture}[scale=0.95]
+\fill[accsoft,draw=muted] (0,0)--(5,0.3)--(2.6,3.6)--cycle;
+\foreach \y in {0.9,1.6,2.3} \draw[muted,dashed] (0.6,\y-0.25)--(4.2,\y);
+\node[font=\tiny,muted,anchor=west] at (3.3,2.5) {level lines of $s$};
+\draw[-{Stealth},acc,very thick] (2.5,1.3)--(2.35,2.85) node[above,font=\scriptsize]{$\nabla s$};
+\draw[-{Stealth},warm,very thick] (2.5,1.3)--(0.95,1.15) node[left,font=\scriptsize]{$J\nabla s$};
+\draw[-{Stealth},muted,thick] (0.3,-0.35)--(1.3,-0.29) node[right,font=\tiny]{$e_1$ (arbitrary)};
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+%--------------------------------------------------------------- 11
+\begin{frame}{The edit on each face}
+\begin{enumerate}
+\item \textbf{Modulation.} $s_{\text{face}}(t)$ = mean of $s$ over the 3 corners. A shared MLP mixes channels:
+\[
+(\gamma_t,\theta_t)=\mathrm{MLP}(s_{\text{face}}(t)),\qquad
+f_t\leftarrow D_t\,g_t,\quad D_t=\operatorname{diag}\big((\operatorname{softplus}\gamma_t+\epsilon)\,e^{i\theta_t}\big)
+\]
+\item \textbf{Channel mixing.} $y_t=W f_t$, \quad $W\in\C^{C\times C}$, same on every face.
+\item \textbf{Length nonlinearity.} Keep the direction, change the length $r=|y_c|$:
+\[
+y_c\leftarrow y_c\,\frac{\sigma(r+\beta_c)}{r}\qquad(\sigma=\text{GELU in the official code})
+\]
+\end{enumerate}
+\smallnote{$\div r$ normalises the vector, $\sigma(r+\beta)$ sets the new length. Last complex layer is linear.}
+\end{frame}
+
+%--------------------------------------------------------------- 12
+\begin{frame}{What $W$ does}
+Write $W=P+iQ$. Since $i$ acts as $J$:
+\[
+Wg=P\,\nabla s+Q\,J\nabla s
+\]
+\begin{itemize}
+\item $P$: combinations of the gradients of \emph{different channels} (across level lines).
+\item $Q$: the same combinations turned a quarter turn (along level lines).
+\end{itemize}
+\[
+\begin{pmatrix}\operatorname{Re}y\\\operatorname{Im}y\end{pmatrix}=
+\begin{pmatrix}P&-Q\\Q&P\end{pmatrix}
+\begin{pmatrix}\operatorname{Re}f\\\operatorname{Im}f\end{pmatrix}
+\quad\text{(what the code computes)}
+\]
+\end{frame}
+
+%--------------------------------------------------------------- 13
+\begin{frame}{Why the modulation is necessary}
+Edit $=W$ only, the same on every face:
+\[
+G^{\mathsf T}M_Ff=\underbrace{G^{\mathsf T}M_FG}_{L}\,sP^{\mathsf T}+\underbrace{G^{\mathsf T}M_FJG}_{=\,0\ \text{(discrete Stokes)}}\,sQ^{\mathsf T}
+\quad\Longrightarrow\quad u=s\,P^{\mathsf T}\ \ (+\text{const})
+\]
+\keybox{Differentiate and integrate cancel: the block becomes a \textbf{pointwise MLP}.}
+With $D_t$ varying over faces: $f=a\nabla s+bJ\nabla s$, $a,b$ functions $\Rightarrow$ leftovers in $\nabla a,\nabla b$ that the solve spreads globally.
+
+\vspace{0.3em}
+\smallnote{Checked \ours: our first PoissonNet ($W$ + length gate, no modulation) = exactly the pointwise optimum.\\
+Modulation is necessary, not sufficient: a scale/angle computed from the channel's \emph{own} value keeps $u$ pointwise ($A(s)\nabla s=\nabla\mathcal F(s)$). Non-locality needs $\langle\nabla s_2,J\nabla s_1\rangle\ne0$.}
+\end{frame}
+
+%--------------------------------------------------------------- 14
+\begin{frame}{Update, then stack}
+\[
+s\leftarrow s+\mathrm{MLP}_1\big([\,s,\ u,\ c\,]\big),\qquad s\leftarrow s+\mathrm{MLP}_2(s)
+\]
+\smallnote{$c$ = task inputs: time (crumpling), 153 SMPL-X pose parameters (reposing). LayerScale on both residuals.}
+
+\vspace{0.6em}
+\centering
+\begin{tikzpicture}[b/.style={draw=acc,fill=accsoft,rounded corners=2pt,minimum width=1.5cm,minimum height=0.8cm,font=\small},arr/.style={-{Stealth},thick,muted}]
+\node[b,draw=muted,fill=white] (i) {xyz / HKS};
+\node[b,right=0.5cm of i] (l) {lift to $C{=}128$};
+\node[b,right=0.5cm of l] (b1) {block};
+\node[b,right=0.5cm of b1] (b2) {block};
+\node[right=0.3cm of b2] (d) {$\cdots$};
+\node[b,right=0.3cm of d] (b3) {block};
+\node[b,draw=warm,fill=warm!8,right=0.5cm of b3] (h) {head};
+\foreach \x/\y in {i/l,l/b1,b1/b2,b2/d,d/b3,b3/h} \draw[arr] (\x)--(\y);
+\end{tikzpicture}
+
+\vspace{0.6em}
+\raggedright
+3--5 blocks. Each round makes the features more varied and more discriminative.\\
+Head: per-vertex labels, a class (area-weighted mean), or new positions (NJF).
+\end{frame}
+
+%--------------------------------------------------------------- 15
+\begin{frame}{Efficiency}
+\begin{itemize}
+\item One sparse Cholesky factor of $L$ per mesh, shared by all blocks and channels.
+\item Custom CUDA kernels build $G,L,M$ on the GPU; \texttt{cholespy} for the factor. Memory $\sim n\log n$.
+\end{itemize}
+\vspace{0.3em}
+\centering
+\begin{tabular}{@{}lccc@{}}
+\toprule
+reposing \paper & precompute & train (batch/h) & total\\
+\midrule
+PoissonNet & $<1$ min & 9\,058 & 22.1 h\\
+DiffusionNet (spectral) & +9 h, +80 GB & 11\,438 & 26.5 h\\
+\bottomrule
+\end{tabular}
+\quad
+\begin{tabular}{@{}lc@{}}
+\toprule
+65k verts \paper & precomp.\,+\,infer.\\
+\midrule
+PoissonNet & 251 + 76 ms\\
+DiffusionNet & 5340 + 40 ms\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.6em}
+\raggedright\smallnote{\ours\ Factors are GPU-resident: on a Colab T4 they don't all fit (``illegal memory access''), and refactoring each epoch made our RNA runs $\sim$10$\times$ slower. Needs a big enough GPU.}
+\end{frame}
+
+%--------------------------------------------------------------- 16
+\begin{frame}{Analysis 1: the ``full spectrum'' claim}
+\begin{columns}[T]
+\begin{column}{0.6\linewidth}
+\small
+\begin{itemize}
+\item For $f=\nabla s$ the solve returns $s$: on gradients it multiplies \emph{every} frequency by 1. DiffusionNet: $e^{-\lambda t}$, nothing above $\lambda_K$.
+\item \textbf{Test} \paper: crumpled paper, 300k faces, 118 frames, 650k parameters. Last-block features projected on 1024 eigenfunctions; power per frequency, max over channels.
+\item \textbf{PDE output}: same curves at low frequency; DiffusionNet stops at its truncated basis, PoissonNet continues.
+\item \textbf{MLP features}: both decay through the middle (PoissonNet slightly below), then PoissonNet \textbf{levels off at $\sim10^{-3}$} while DiffusionNet falls to $10^{-5}$.
+\end{itemize}
+\smallnote{Power $\ne$ accuracy: high-frequency content is present; the wrinkle reconstruction shows it is right.}
+\end{column}
+\begin{column}{0.37\linewidth}
+\centering
+\includegraphics[height=0.72\textheight]{fig4_power.png}\\
+{\footnotesize\color{muted} Fig.\ 4 of the paper (p.\ 6)}
+\end{column}
+\end{columns}
+\end{frame}
+
+%--------------------------------------------------------------- 17
+\begin{frame}{Keeping all frequencies $\ne$ selecting them}
+\begin{columns}[T]
+\begin{column}{0.48\linewidth}
+\begin{itemize}
+\item Plain solve on gradients = filter $h(\lambda)\equiv1$.
+\item It returns what the gradient took.
+\item Frequency selection must come from the modulation (previous slides).
+\end{itemize}
+\vspace{0.5em}
+\keybox{Question: how well can PoissonNet \emph{separate} frequencies?}
+\end{column}
+\begin{column}{0.5\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=7cm,height=4.8cm,xmode=log,xmin=1,xmax=1600,ymin=0,ymax=1.1,
+  xlabel={$\lambda$},ylabel={multiplier},axis lines=left,
+  tick label style={font=\scriptsize},label style={font=\scriptsize},
+  legend style={font=\tiny,draw=none,fill=none,at={(0.02,0.08)},anchor=south west}]
+\addplot[ok,very thick,domain=1:1600]{1};
+\addplot[acc,thick,domain=1:128,samples=60]{exp(-0.02*x)};
+\addplot[acc,thick,dashed] coordinates {(128,0) (1600,0)};
+\legend{Poisson (on $\nabla s$),heat $t{=}0.02$,heat beyond $K$}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+%--------------------------------------------------------------- 18
+\begin{frame}{Our benchmark: split a signal into 4 frequency bands \ours}
+\begin{itemize}
+\item Deformed icosphere, 2562 vertices. Eigenmodes split at large spectral gaps.
+\item Example: random coefficients in each band, each band normalised to the \textbf{same energy}, summed.
+\item Input: the one signal $s$. Target: its 4 band components (exact, from eigenvectors the nets never see).
+\end{itemize}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=12cm,height=2.9cm,xmode=log,xmin=1.5,xmax=1600,ymin=0,ymax=1,axis y line=none,axis x line=bottom,
+  xlabel={eigenvalue $\lambda$ (log)},tick label style={font=\scriptsize},label style={font=\scriptsize}]
+\fill[acc!25] (axis cs:1.81,0) rectangle (axis cs:35.3,1);
+\fill[warm!25] (axis cs:35.3,0) rectangle (axis cs:112.7,1);
+\fill[ok!25] (axis cs:112.7,0) rectangle (axis cs:420.5,1);
+\fill[muted!25] (axis cs:420.5,0) rectangle (axis cs:1535,1);
+\node[font=\scriptsize,align=center] at (axis cs:8,0.5) {Low\\[-2pt]{\tiny modes 1--35}};
+\node[font=\scriptsize,align=center] at (axis cs:64,0.5) {Mid\\[-2pt]{\tiny 36--116}};
+\node[font=\scriptsize,align=center] at (axis cs:220,0.5) {High-1\\[-2pt]{\tiny 117--505}};
+\node[font=\scriptsize,align=center] at (axis cs:810,0.5) {High-2\\[-2pt]{\tiny 506--2561}};
+\end{axis}
+\end{tikzpicture}
+\[
+R^2_b=1-\frac{\mathbb E\|\hat y_b-y_b\|^2_{M_V}}{\mathbb E\|y_b\|^2_{M_V}}\quad\text{on 1000 test signals}
+\]
+\keybox{Any model that looks at one vertex at a time: best is $s/4$ $\Rightarrow$ \textbf{exactly 25\%}.}
+\end{frame}
+
+%--------------------------------------------------------------- 19
+\begin{frame}{Results \ours}
+\begin{columns}[c]
+\begin{column}{0.5\linewidth}
+\scriptsize
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+$R^2$ (\%) & Low & Mid & Hi-1 & Hi-2\\
+\midrule
+vertex MLP, PN no mod. & 25.0 & 25.0 & 25.0 & 25.0\\
+\midrule
+ico \quad official PN & 79.1 & 56.0 & 68.9 & 86.3\\
+\phantom{ico} \quad DiffNet $K{=}64$ & 97.5 & 90.2 & 56.6 & 60.7\\
+dragon \ official PN & 72.9 & 46.6 & 60.7 & 80.5\\
+\phantom{dragon} \ DiffNet $K{=}64$ & 97.5 & 82.6 & 50.3 & 56.4\\
+Lucy \ \ official PN & 75.9 & 50.1 & 60.8 & 81.7\\
+\phantom{Lucy} \ \ DiffNet $K{=}64$ & 97.9 & 87.0 & 53.3 & 58.4\\
+\bottomrule
+\end{tabular}
+
+\vspace{0.4em}
+\footnotesize
+\begin{itemize}\setlength{\itemsep}{1pt}
+\item No modulation = pointwise, to 4 digits.
+\item PN wins the high bands, weak in Mid (Fig.\ 4 shape).
+\item Real scans: \textbf{not an easy-shape effect}; PN 3--9 pts lower, Mid worst.
+\end{itemize}
+\smallnote{\tiny Mean of 2 (ico) / 3 (scans) seeds; std $\le0.6$. Scans decimated to 2562 V, genus 0.}
+\end{column}
+\begin{column}{0.48\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,width=6.6cm,height=5.2cm,bar width=5pt,ymin=0,ymax=100,
+  symbolic x coords={Low,Mid,High-1,High-2},xtick=data,ylabel={$R^2$ (\%)},
+  tick label style={font=\scriptsize},label style={font=\scriptsize},
+  legend style={font=\tiny,draw=none,fill=none,at={(0.5,-0.16)},anchor=north,legend columns=2},
+  enlarge x limits=0.18,axis lines*=left]
+\addplot[fill=warm,draw=none] coordinates {(Low,79.1) (Mid,56.0) (High-1,68.9) (High-2,86.3)};
+\addplot[fill=warm!60,draw=none] coordinates {(Low,72.9) (Mid,46.6) (High-1,60.7) (High-2,80.5)};
+\addplot[fill=warm!30,draw=none] coordinates {(Low,75.9) (Mid,50.1) (High-1,60.8) (High-2,81.7)};
+\addlegendimage{only marks,mark=-,mark size=6pt,very thick,color=acc}
+\legend{PN icosphere,PN dragon,PN Lucy,DiffNet $K{=}64$ (mean)}
+\draw[dashed,muted] (rel axis cs:0,0.25) -- (rel axis cs:1,0.25);
+\end{axis}
+\begin{axis}[width=6.6cm,height=5.2cm,ymin=0,ymax=100,
+  symbolic x coords={Low,Mid,High-1,High-2},enlarge x limits=0.18,
+  axis lines=none,xtick=\empty,ytick=\empty]
+\addplot[only marks,mark=-,mark size=8pt,very thick,color=acc] coordinates {(Low,97.6) (Mid,86.6) (High-1,53.4) (High-2,58.5)};
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+%--------------------------------------------------------------- 20
+\begin{frame}{Our extension: give the solve a filter \ours}
+\begin{columns}[T]
+\begin{column}{0.56\linewidth}
+\small
+Eigenproblem: $\ L\psi_k=\lambda_k M_V\psi_k$.\quad Poisson block: $\ Lu=G^{\mathsf T}M_Ff$.
+
+\vspace{0.4em}
+\textbf{Plain solve}, $f=\nabla\psi_k=G\psi_k$, try $u=c\,\psi_k$:
+\[
+c\,\lambda_kM_V\psi_k=\lambda_kM_V\psi_k\ \Rightarrow\ c=\frac{\lambda_k}{\lambda_k}=1
+\]
+\centerline{\footnotesize $\lambda_k$ cancels: \textbf{no filtering} over the eigenvalues.}
+
+\vspace{0.4em}
+\textbf{Add $\alpha M_V$}: $\ (L+\alpha M_V)\,u=G^{\mathsf T}M_Ff$
+\[
+c\,(\lambda_k+\alpha)\,M_V\psi_k=\lambda_kM_V\psi_k\ \Rightarrow\ c=\frac{\lambda_k}{\lambda_k+\alpha}
+\]
+\smallnote{$\approx0$ for $\lambda\ll\alpha$, $\approx1$ for $\lambda\gg\alpha$: a step at $\lambda=\alpha$ (high-pass on $s$). Energy view: $E_\alpha(c\psi_k)=\lambda_k(c-1)^2+\alpha c^2$; dropping mode $k$ costs $\lambda_k$, saves $\alpha$. Name: \emph{screened} Poisson.}
+\end{column}
+\begin{column}{0.42\linewidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=6.6cm,height=5cm,xmode=log,xmin=1,xmax=1600,ymin=0,ymax=1.05,axis lines=left,
+  xlabel={eigenvalue $\lambda$},ylabel={multiplier $c$},tick label style={font=\tiny},label style={font=\scriptsize},
+  legend style={font=\tiny,draw=none,fill=none,at={(0.5,-0.32)},anchor=north,legend columns=3}]
+\addplot[acc!35,thick,domain=1:1600,samples=100]{x/(x+1)};
+\addplot[acc!55,thick,domain=1:1600,samples=100]{x/(x+10)};
+\addplot[acc!75,thick,domain=1:1600,samples=100]{x/(x+100)};
+\addplot[acc,thick,domain=1:1600,samples=100]{x/(x+1000)};
+\addplot[ok,dashed,thick,domain=1:1600]{1};
+\legend{$\alpha{=}1$,$\alpha{=}10$,$\alpha{=}100$,$\alpha{=}1000$,plain ($c{=}1$)}
+\end{axis}
+\end{tikzpicture}
+\end{column}
+\end{columns}
+\end{frame}
+
+%--------------------------------------------------------------- 21
+\begin{frame}{Screened PoissonNet: one block \ours}
+\centering
+\begin{tikzpicture}[sbox/.style={draw=ok,fill=ok!8,rounded corners=2pt,minimum height=0.55cm,text width=4.3cm,align=center,font=\scriptsize}]
+\node[box=muted,text width=1.45cm] (s) {features\\ $s$};
+\node[box,right=0.3cm of s,text width=1.75cm] (g) {\textbf{differ-}\\\textbf{entiate}\\ $g=Gs$};
+\node[box=warm,right=0.3cm of g,text width=1.75cm] (e) {\textbf{edit}\\ {\scriptsize as official}\\[-1pt]{\scriptsize mod., $W$}};
+\node[right=0.45cm of e,yshift=0.95cm,sbox] (p1) {$(L+1\cdot M_V)\,u_1=G^{\mathsf T}M_Ff_1$};
+\node[below=0.08cm of p1,sbox] (p2) {$(L+10\,M_V)\,u_2=G^{\mathsf T}M_Ff_2$};
+\node[below=0.08cm of p2,sbox] (p3) {$(L+100\,M_V)\,u_3=G^{\mathsf T}M_Ff_3$};
+\node[below=0.08cm of p3,sbox] (p4) {$(L+1000\,M_V)\,u_4=G^{\mathsf T}M_Ff_4$};
+\node[box=warm,right=0.45cm of p2,yshift=-0.32cm,text width=2.1cm] (m) {\textbf{update}\\ {\footnotesize $s{+}\mathrm{MLP}([s,u])$}\\[-1pt]{\scriptsize mixes the scales}};
+\draw[arr] (s)--(g); \draw[arr] (g)--(e);
+\foreach \q in {p1,p2,p3,p4} {\draw[arr] (e.east)--(\q.west); \draw[arr] (\q.east)--(m.west);}
+\node[lab,above=0.05cm of p1] {split $C$ channels into 4 groups $f_1,\dots,f_4$};
+\node[lab,below=0.05cm of p4] {concatenate $u=[u_1,u_2,u_3,u_4]$};
+\end{tikzpicture}
+
+\vspace{0.3em}
+\raggedright\small
+\begin{itemize}
+\item Only change to the official block: the solve. One factorisation per $\alpha$ (4 per mesh), still no eigenvectors.
+\item The MLP combines knees into band-passes; 4 blocks sharpen them; a linear head outputs the 4 bands.
+\item Bonus: $\lambda=0$ gets factor $0$ $\Rightarrow$ the constant on each component is removed automatically.
+\end{itemize}
+\end{frame}
+
+%--------------------------------------------------------------- 22
+\begin{frame}{Results, and what we learned about $\alpha$ \ours}
+\centering\small
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+$R^2$ (\%), icosphere & Low & Mid & Hi-1 & Hi-2 & final $\alpha$\\
+\midrule
+official PoissonNet & 79.1 & 56.0 & 68.9 & 86.3 & --\\
+DiffusionNet $K{=}64$ & \textbf{97.5} & 90.2 & 56.6 & 60.7 & --\\
+screened, fixed $\{1,10,100,1000\}$ & 96.9 & \textbf{92.8} & \textbf{92.1} & 96.3 & fixed\\
+screened, learned from $\{1,10,100,1000\}$ & 96.6 & \textbf{92.8} & 91.6 & 96.3 & 4.0, 25.5, 118, 778\\
+screened, learned from $\{2,4,8,16\}$ & 96.0 & 92.3 & 89.4 & 93.3 & 12.0, 13.2, 25.4, 48.6\\
+\bottomrule
+\end{tabular}
+\raggedright
+\vspace{0.5em}
+\begin{itemize}
+\item \textbf{Log-spaced grid works}: cover the spectrum ($\lambda$ from 1.8 to 1535), knees $\le$ a decade apart.
+\item \textbf{Learning $\alpha$ changes little}: values move, scores within 0.5 point.
+\item \textbf{A bad start is not recovered}: knees stall below 50, high bands lose $\sim$3 points. A knee at $\alpha$ mostly feels modes near $\lambda\approx\alpha$.
+\end{itemize}
+\smallnote{Official PN and DiffNet: mean of 2 seeds; screened rows: 1 seed, not yet run on the scans.\\ Not claimed: the knees don't seek the band gaps (only 118 sits near an edge, 113). Two knees can merge (2, 4 $\to$ 12.0, 13.2), but well below any edge.}
+\end{frame}
+%--------------------------------------------------------------- 22
+\begin{frame}{Analysis 2: character reposing}
+\begin{itemize}
+\item Input: a source character + a target SMPL-X pose (153 parameters). Output: the reposed character.
+\item Trained on SMPL-X bodies in MOYO yoga poses; tested on unseen characters.
+\end{itemize}
+\centering
+\includegraphics[width=0.85\linewidth]{teaser_repose.png}\\
+{\footnotesize\color{muted} Figure from the paper.}
+\end{frame}
+
+%--------------------------------------------------------------- 23
+\begin{frame}{Neural Jacobian Fields head (Aigerman et al.\ 2022)}
+\begin{itemize}
+\item Predict the \textbf{Jacobian} of the deformation on each face: the gradients of the new $x,y,z$.
+\item Skip connection: add the source's own Jacobian, so ``predict 0'' = ``don't move''.
+\item Integrate: $Lu=G^{\mathsf T}M_FJ$ per coordinate $\Rightarrow$ a Poisson block without the vertex MLP.
+\end{itemize}
+\[
+\mathcal L_{\text{NJF}}=\underbrace{\sum_i m_i\,\|v_i^{\text{tar}}-u_i\|^2}_{\text{where the body is}}+\underbrace{\sum_t A_t\,\|J_t^{\text{tar}}-\nabla u_t\|^2}_{\text{local stretch and rotation}}
+\]
+\smallnote{The Jacobian term compares with $\nabla u$, the gradient of what the solve actually returns, not with the raw prediction.}
+\end{frame}
+
+%--------------------------------------------------------------- 24
+\begin{frame}{Why it works}
+\begin{itemize}
+\item Fine detail (teeth, fingers, faces) lives in the local Jacobians.
+\item The network predicts a correction to them; the Poisson solve makes them globally consistent.
+\item The output layer is the same operation as the backbone.
+\end{itemize}
+\vspace{0.4em}
+\textbf{Results} \paper
+\begin{itemize}
+\item PoissonNet keeps hands and faces; DiffusionNet distorts them; DeltaConv does not converge.
+\item Faster convergence and lower training loss.
+\item Evidence is qualitative (figures + loss curve): no quantitative table for reposing.
+\end{itemize}
+\end{frame}
+
+%--------------------------------------------------------------- 25
+\begin{frame}{Limitations \paper}
+\begin{columns}[T]
+\begin{column}{0.58\linewidth}
+\textbf{1. Bad triangles}
+\[
+L_{ij}=-\tfrac12(\cot\alpha_{ij}+\cot\beta_{ij})
+\]
+\vspace{-1.2em}
+\[
+\cot\theta\xrightarrow[\theta\to0]{}+\infty,\qquad \cot\theta\xrightarrow[\theta\to\pi]{}-\infty
+\]
+\begin{itemize}
+\item Huge or negative weights, ill-conditioned $L$; gradients $\sim 1/h$ on slivers.
+\item Shared by every intrinsic net on the cotan Laplacian. DiffusionNet's code uses the same $L$.
+\item Nuance: PoissonNet inverts the \emph{full} $L$ in float32; DiffusionNet keeps only low, more stable modes $\Rightarrow$ plausibly more exposed (not measured).
+\end{itemize}
+\end{column}
+\begin{column}{0.4\linewidth}
+\centering
+\begin{tikzpicture}[scale=1.1]
+\fill[accsoft,draw=muted] (0,0)--(3,0)--(1.5,0.18)--cycle;
+\node[font=\tiny,muted] at (1.5,0.45) {angle $\to\pi$};
+\fill[accsoft,draw=muted] (0,-1)--(3,-1)--(0.05,-0.75)--cycle;
+\node[font=\tiny,muted] at (2.3,-0.62) {angle $\to0$};
+\end{tikzpicture}
+
+\vspace{0.8em}
+\raggedright
+\textbf{2. Disconnected components}
+\begin{itemize}
+\item $L$ block diagonal: no information flows between pieces; one free constant each.
+\item Also true of DiffusionNet. Fix: an extrinsic link (e.g.\ neighbours in $\R^3$). \textcolor{ok}{Future work.}
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+%--------------------------------------------------------------- 27
+\begin{frame}{Take-aways}
+\begin{itemize}
+\item \textbf{Local edit, global integration}: one Poisson solve per block, global receptive field, no eigenbasis.
+\item \textbf{Galerkin}: on each mesh the solve is the energy-norm best approximation $\Rightarrow$ consistent across triangulations.
+\item \textbf{Modulation} is what makes a block more than a pointwise MLP.
+\item \textbf{Full spectrum, soft selection}: all frequencies survive, but separating them is hard; a screened solve fixes it on our task.
+\item \textbf{Deformation} is the natural fit: the output itself is a Poisson solve.
+\end{itemize}
+\vspace{1em}
+\centering{\Large\color{acc} Thank you}
+\end{frame}
+
+\end{document}

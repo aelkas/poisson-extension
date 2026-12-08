@@ -103,6 +103,12 @@ single-shape fitting task with one seed, and the official model's loss was still
 notebook includes a 12,000-step run to check whether that gap closes. Figure and per-mode spectra are in
 `results/power_seed0/`.
 
+## Report and talk
+
+`docs/` holds the written report (`report.pdf`), the slides and the spoken script of the 20-minute presentation, with
+their LaTeX sources. `teaser.png`, `teaser_repose.png` and `fig4_power.png` are figures from the PoissonNet paper, used
+in the talk.
+
 ## Running it
 
 The code needs the official PoissonNet repository on the Python path (it reuses its blocks unchanged), plus

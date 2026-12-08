@@ -1,0 +1,436 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tcolorbox}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\definecolor{acc}{HTML}{2C5AA0}
+\definecolor{warn}{HTML}{B5481A}
+
+\newcommand{\slide}[1]{\par\noindent{\color{acc}\textsf{\small[Slide #1]}}\par}
+\newcommand{\timing}[1]{\hfill{\normalfont\textsf{\small #1}}}
+\newtcolorbox{ifasked}{colback=black!3,colframe=black!25,boxrule=0.4pt,left=6pt,right=6pt,top=4pt,bottom=4pt,fonttitle=\sffamily\small,title=If someone asks}
+\newtcolorbox{caveat}{colback=warn!5,colframe=warn!60,boxrule=0.4pt,left=6pt,right=6pt,top=4pt,bottom=4pt,fonttitle=\sffamily\small,title=Say it honestly}
+\newcommand{\todo}[1]{{\color{warn}\textbf{[TODO: #1]}}}
+
+\newcommand{\R}{\mathbb R}
+\newcommand{\C}{\mathbb C}
+\newcommand{\Vh}{V_h}
+
+\title{PoissonNet: A Local--Global Approach for Learning on Surfaces\\[2pt]
+\large Talk script (20 minutes)}
+\author{Paper by Maesumi, Makadia, Groueix, Kim, Ritchie, Aigerman\\ \small ACM TOG (SIGGRAPH Asia 2025), arXiv:2510.14146\\
+\small Presented by Antoine Kassis and Aleksa Samardzija}
+\date{}
+
+\begin{document}
+\maketitle
+
+\noindent\textbf{How to read this.} Each section is what we say, in the order of the slides, with a time budget. Grey boxes are backup answers for questions, not part of the talk. Orange boxes are caveats we should say out loud. Numbers marked as ours come from our own Colab runs; numbers marked as the paper's come from the paper.
+
+\medskip
+\begin{center}
+\begin{tabular}{@{}llr@{}}
+\toprule
+\# & Section & Time \\
+\midrule
+1 & Learning on meshes & 1:30 \\
+2 & DiffusionNet and its spectral cut-off & 2:00 \\
+3 & PoissonNet: the idea, the block, the Galerkin view & 3:15 \\
+4 & Inside the gradient edit: modulation, $W$, length nonlinearity & 3:00 \\
+5 & Residual update and stacking blocks & 0:45 \\
+6 & Efficiency & 0:45 \\
+7 & Analysis 1: the full-spectrum claim, and our benchmark & 3:30 \\
+8 & Our extension: a screened PoissonNet & 2:00 \\
+9 & Analysis 2: deformation with Neural Jacobian Fields & 2:00 \\
+10 & Limitations & 0:45 \\
+11 & Wrap-up & 0:30 \\
+\midrule
+ & Total & 20:00 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%=====================================================================
+\section{Learning on meshes \timing{1:30}}
+\slide{1: title}
+\slide{2: surfaces as meshes}
+
+We want to learn functions on surfaces: a label per point for segmentation, a class per shape, or a new position per point for deformation. In practice a surface $\mathcal S$ is given as a triangle mesh $(V,F)$. The working hypothesis of geometry processing is that the mesh \emph{approximates} a smooth surface: as triangles get smaller, quantities computed on the mesh (areas, gradients, the Laplacian) converge to their smooth counterparts.
+
+On a mesh, a scalar function is one number per vertex, extended linearly inside each triangle. These are the ``hat'' functions: $\phi_i$ is $1$ at vertex $i$, $0$ at every other vertex, affine on each face. They span a space $\Vh$ of dimension $|V|$. Three operators do all the work:
+\begin{itemize}
+\item the gradient $G$, which maps a vertex function to one constant tangent vector per face;
+\item the face areas $M_F$ and vertex areas $M_V$, which turn sums into integrals;
+\item the cotangent Laplacian $L = G^{\mathsf T} M_F G$, which is $\int \langle\nabla u,\nabla v\rangle$ written in the hat basis.
+\end{itemize}
+
+\slide{3: what a mesh network must respect}
+A network on meshes should not care how the surface was triangulated, it should see beyond one-ring neighbourhoods, and it should be cheap on large meshes. Image CNNs do not transfer, because a mesh has no regular grid and no canonical orientation. The approach that works best in practice is to build layers out of the surface's own differential operators. That brings us to DiffusionNet.
+
+%=====================================================================
+\section{DiffusionNet and its spectral cut-off \timing{2:00}}
+\slide{4: DiffusionNet block}
+
+DiffusionNet (Sharp et al., 2022) alternates three pieces: a learned diffusion, spatial gradient features, and a per-vertex MLP. The diffusion step solves the heat equation
+\[
+\partial_t u = \Delta u,\qquad u(0)=s,
+\]
+for a learned time $t_c$ per channel. Small $t$ means local averaging, large $t$ means a wide receptive field, and the network learns which one it needs.
+
+To make this fast, DiffusionNet precomputes the first $K$ eigenpairs $L\psi_k=\lambda_k M_V\psi_k$ and applies the heat kernel in that basis:
+\[
+u = \sum_{k\le K} e^{-\lambda_k t}\,\langle s,\psi_k\rangle_{M_V}\,\psi_k .
+\]
+
+\slide{5: two limitations}
+Two consequences.
+\begin{enumerate}
+\item \textbf{Spectral cut-off.} Every mode above $K$ is simply dropped by the diffusion. With $K=128$ on a mesh of $15\,000$ vertices, the diffusion sees less than $1\%$ of the spectrum, and the fraction shrinks as the mesh is refined.
+\item \textbf{Heat is a low-pass filter.} Even inside the basis, $e^{-\lambda t}\le 1$ damps high frequencies more than low ones, and as $t\to\infty$ everything converges to the mean. The heat equation cannot amplify or isolate fine detail.
+\end{enumerate}
+The usual answer is that high frequencies still travel through the residual connections and the per-vertex MLP. That is true, but those paths are local: they can carry fine detail, they cannot \emph{process it globally}. Add the cost: the eigenbasis is expensive to compute and to store on big meshes (in the paper's reposing experiment it takes 9 extra hours and 80 GB).
+
+\begin{ifasked}
+\emph{``So DiffusionNet cannot learn high frequencies at all?''} No, and we saw it ourselves: on our synthetic band-split task (Section~7) DiffusionNet with $K=64$ still scores about 57\% and 61\% on the two high bands, well above the 25\% floor. It can pass high frequencies through pointwise; what it cannot do is filter them by frequency, because the filter only exists below mode $K$.
+\end{ifasked}
+
+%=====================================================================
+\section{PoissonNet: the idea, the block, the Galerkin view \timing{3:15}}
+\slide{6: the idea}
+
+PoissonNet's idea is to do the learning in the \emph{gradient domain}. Take scalar features, differentiate them, edit the gradients locally with a small network, and then ask: which scalar function has gradients closest to the ones we want? Answering that question is a Poisson solve, and it is global: one face's edit affects the whole surface.
+
+\slide{7: architecture}
+One block, on features $s\in\R^{|V|\times C}$:
+\begin{enumerate}
+\item \textbf{Differentiate} (local, no parameters): $g = Gs$, one tangent vector per face and per channel.
+\item \textbf{Edit} (local, learned): a small vector network $\Phi$ maps $g_t\mapsto f_t$ on each face $t$, with weights shared by all faces.
+\item \textbf{Integrate} (global, no parameters): solve
+\[
+L u = G^{\mathsf T} M_F f, \qquad\text{then subtract the area-weighted mean of } u .
+\]
+\item \textbf{Update} (local, learned): $s \leftarrow s + \mathrm{MLP}([s,u])$.
+\end{enumerate}
+Steps 1, 2 and 4 look at one face or one vertex. Step 3 is the only place where distant points talk to each other. The inverse $L^{-1}$ is a Green's function on the surface, so the authors describe it as a global attention whose weights are fixed by the geometry.
+
+\slide{8: what the solve computes}
+The linear system is the optimality condition of a least-squares problem:
+\[
+u = \arg\min_{v\in \Vh}\ \int_{\mathcal S}\|\nabla v - f\|^2\,dA .
+\]
+Setting the derivative to zero gives $G^{\mathsf T}M_F(Gu-f)=0$, which is exactly $Lu = G^{\mathsf T}M_F f$. So $u$ is the function whose gradient best matches the edited field: we prescribe local gradients and recover the global function that has them, as closely as possible. In Hodge terms, $f$ splits into a gradient part, a rotational part and a harmonic part; the solve keeps the gradient part and throws the rest away. The zero-Neumann boundary condition is not imposed by hand: it is the natural condition of this minimisation, which is why meshes with holes need no special treatment.
+
+\slide{9: Galerkin view, best approximation}
+Why is this the right discrete problem? On the smooth surface we would solve the weak form: find $u\in H^1(\mathcal S)$ with
+\[
+a(u,v) := \int \langle\nabla u,\nabla v\rangle = \int\langle f,\nabla v\rangle \qquad\text{for all } v\in H^1(\mathcal S).
+\]
+The mesh version asks the same thing, but only for $u_h, v_h\in\Vh$, the piecewise-affine functions, which form a subspace of $H^1$ of dimension $|V|$. That is a Galerkin method, and $Lu=G^{\mathsf T}M_F f$ is exactly this system written in the hat basis. Subtracting the two equations gives \emph{Galerkin orthogonality}:
+\[
+a(u-u_h,\,v_h)=0\qquad\text{for all } v_h\in\Vh .
+\]
+So $u_h$ is the orthogonal projection of the smooth solution $u$ onto $\Vh$, for the energy inner product $a$. Céa's lemma then says it is the best approximation available on this mesh:
+\[
+\|\nabla(u-u_h)\|_{L^2} = \min_{v_h\in\Vh}\|\nabla(u-v_h)\|_{L^2}.
+\]
+Two precisions. The projection is in the energy norm ($H^1$ seminorm), not in $L^2$. And on a closed surface that seminorm cannot see constants, so everything holds modulo one constant per connected component, which is why the code subtracts the mean.
+
+\begin{caveat}
+Céa's lemma says ``best on this mesh'', not ``good''. How good the best is depends on the triangles: angles close to $180^\circ$ make the interpolation error blow up. And the mesh itself only approximates the smooth surface, which adds a separate geometric error. This is the theoretical reason behind the authors' claim that different triangulations of the same shape give similar outputs.
+\end{caveat}
+
+%=====================================================================
+\section{Inside the gradient edit \timing{3:00}}
+\slide{10: tangent vectors as complex numbers}
+
+On each face, the gradient is a vector in the plane of the triangle. The code stores it as one complex number $a+ib$, its coordinates in a basis $(e_1, Je_1)$ chosen once per face, where $J$ is the quarter turn in the plane of the face: $Jw=n_t\times w$. In these coordinates $J$ is multiplication by $i$.
+
+The basis vector $e_1$ is arbitrary. Choosing another one rotates every coordinate by the same angle: $z\mapsto e^{-i\varphi}z$. So the network is only allowed operations that commute with that rotation. Multiplying by a complex number $\rho e^{i\theta}$ does: it means ``scale by $\rho$ and turn by $\theta$ inside the face'', which is a geometric statement and does not depend on $e_1$. The precise word is \emph{equivariance}: the output vector is the same geometric vector whatever basis we picked, and since the divergence is coordinate-free, the solution $u$ is then fully invariant to the choice.
+
+\slide{11: the edit, step by step}
+On face $t$, the edit does three things.
+\begin{enumerate}
+\item \textbf{Modulation.} Average the scalar features over the three corners of the face, $s_{\text{face}}(t)\in\R^C$. A small MLP (Linear, GELU, Linear), which mixes all channels, outputs a scale and an angle per channel:
+\[
+(\gamma_t,\theta_t)=\mathrm{MLP}\big(s_{\text{face}}(t)\big),\qquad
+f_t \leftarrow D_t\, g_t,\quad D_t=\operatorname{diag}\!\big((\operatorname{softplus}\gamma_t+\epsilon)\,e^{i\theta_t}\big).
+\]
+Softplus keeps the scale positive; a negative scale would just be a rotation by $\pi$, which $\theta$ already covers.
+\item \textbf{Channel mixing.} $y_t = W f_t$, with $W\in\C^{C\times C}$ learned and the same on every face.
+\item \textbf{Length nonlinearity.} Each channel keeps its direction, and only its length $r=|y_c|$ is changed:
+\[
+y_c \;\leftarrow\; y_c\,\frac{\sigma(r+\beta_c)}{r}.
+\]
+Dividing by $r$ normalises the vector to unit length, and $\sigma(r+\beta_c)$ sets its new length. Acting on lengths only is what keeps equivariance. In the official code $\sigma$ is GELU and the last complex layer has no nonlinearity.
+\end{enumerate}
+
+\slide{12: what $W$ does}
+Write $W=P+iQ$. Since $i$ acts as $J$,
+\[
+W g = P\,\nabla s + Q\,J\nabla s .
+\]
+$P$ builds linear combinations of the gradients of different channels, and $Q$ adds the same combinations turned by a quarter turn, that is, running along the level lines instead of across them. $W$ is how one channel's gradient gets to be shaped by the others.
+
+\slide{13: why the modulation is necessary}
+Now the key observation. Suppose there is no modulation and the edit is just $W$. Then
+\[
+G^{\mathsf T}M_F f = G^{\mathsf T}M_F G\,s\,P^{\mathsf T} + G^{\mathsf T}M_F JG\,s\,Q^{\mathsf T}.
+\]
+The first term is $L s P^{\mathsf T}$. The second vanishes: on a closed mesh, a rotated gradient has zero divergence, $G^{\mathsf T}M_F JG=0$. That is the discrete Stokes theorem; each triangle contributes $\pm\tfrac12$ to an edge and the two triangles sharing the edge cancel. So
+\[
+u = s\,P^{\mathsf T}\quad\text{up to a constant per channel.}
+\]
+Differentiation and integration cancel. The block is a per-vertex linear map followed by the MLP, which is a plain pointwise MLP that never looks at its neighbours. The same argument works for any edit that is identical on every face.
+
+The modulation breaks this because $D_t$ changes from face to face. For one channel, $f = a\nabla s + b J\nabla s$ with $a,b$ now functions on the surface, and the product rule leaves terms in $\nabla a$ and $\nabla b$ that are no longer gradients or divergence-free. Those leftovers are what the Poisson solve spreads over the whole surface.
+
+\begin{caveat}
+Three precisions, which we checked numerically.
+\begin{itemize}
+\item The exact statement ``we get $W$ times the input back'' holds for a \emph{complex-linear} edit, and we get only the real part $P$: the $Q$ part is erased. With the length nonlinearity, which also varies from face to face, the cancellation is only approximate. On our test mesh, a scale computed from the gradient length left 97.9\% of $u$ explained pointwise.
+\item Our own first PoissonNet had exactly this structure ($W$ plus a gate on lengths, no modulation), and it scored exactly the pointwise optimum, 25.0\% in every band, the same as a vertex-only MLP.
+\item Modulation is necessary but not sufficient. If the scale and angle are computed from the channel's own value, the chain rule gives $A(s)\nabla s=\nabla\mathcal F(s)$, still a gradient, and the block stays pointwise (99.6\% explained pointwise). Non-locality appears when one channel modulates another whose gradient points elsewhere: the source term is $\langle\nabla s_2, J\nabla s_1\rangle$, which vanishes when the gradients are parallel. With two independent inputs, only 75\% of $u$ was explained pointwise.
+\end{itemize}
+\end{caveat}
+
+%=====================================================================
+\section{Residual update and stacking \timing{0:45}}
+\slide{14: one block, then many}
+
+After the solve, the new features are combined with the old ones at each vertex. In the code this is two residual MLPs with LayerScale:
+\[
+s \leftarrow s + \mathrm{MLP}_1([s,u]),\qquad s\leftarrow s+\mathrm{MLP}_2(s),
+\]
+and task-specific inputs can be concatenated here, such as the time in the crumpling animation or the 153 SMPL-X pose parameters in reposing. That is one Poisson block. A network is a linear lift from the input (xyz or HKS) to $C=128$ channels, three to five blocks, and a head. Each block gives the features one more round of ``look at local gradients, integrate globally'', so they become more varied and more discriminative, and the head reads off labels, a class (after an area-weighted average), or new positions.
+
+%=====================================================================
+\section{Efficiency \timing{0:45}}
+\slide{15: cost}
+
+The only heavy object is a sparse Cholesky factorisation of $L$, computed once per mesh and shared by every block and every channel; each solve is then two triangular solves, forward and backward. The authors wrote their own CUDA kernels (\texttt{torch\_mesh\_ops}) to build $G$, $L$ and $M$ on the GPU on the fly, and they use \texttt{cholespy} for the factorisation. The paper's numbers: under one minute of precompute against 9 extra hours and 80 GB for DiffusionNet's eigenbasis in reposing, and $251+76$\,ms against $5340+40$\,ms for a single 65k-vertex mesh. Per training step, DiffusionNet is still a bit faster (11\,438 against 9\,058 batches per hour), because dense products are cheap on a GPU. The factor's memory grows like $n\log n$.
+
+\begin{caveat}
+The catch we hit ourselves: \texttt{cholespy} factors live on the GPU. Keeping one per training mesh does not fit on a Colab T4, and the overflow shows up as an ``illegal memory access''. With a cache that evicts meshes, we refactorised almost every mesh every epoch, which made our RNA runs about ten times slower than DiffusionNet. So the efficiency claim holds with a GPU big enough to keep the precomputation resident.
+\end{caveat}
+
+%=====================================================================
+\section{Analysis 1: the full-spectrum claim, and our benchmark \timing{3:30}}
+\slide{16: the paper's claim}
+
+The paper's central claim is that PoissonNet ``preserves the full frequency spectrum''. The argument: for $f=\nabla s$, the solve returns $s$ exactly, so on gradients the solve multiplies every frequency by $1$, with no truncation. DiffusionNet multiplies by $e^{-\lambda t}$ and drops every mode above $K$. Their evidence is the crumpled-paper experiment: a 300k-face animated sheet, 118 frames, represented by a 650k-parameter network. They project the last block's features onto the first 1024 Laplace--Beltrami eigenfunctions, take the power per frequency (maximum over channels), and compare with DiffusionNet. PoissonNet's features carry more high-frequency power; DiffusionNet's lose power above its cut-off, and visually it smooths away the wrinkles.
+
+Their Figure~4 (page 6) shows these spectra on a log--log scale, with the frequency index on the horizontal axis up to 1000, in two panels.
+\begin{itemize}
+\item \textbf{Output of the PDE step} (top). At low frequency the two curves are on top of each other. DiffusionNet's curve simply stops at its truncated basis, the dotted line at a few hundred modes: beyond that its diffusion has nothing. PoissonNet's curve goes on, decaying smoothly to about $10^{-5}$ at mode 1000.
+\item \textbf{Features after the MLP} (bottom). Both curves decay together through the middle frequencies, and PoissonNet is even slightly \emph{below} DiffusionNet there. Around a few hundred modes they cross: PoissonNet levels off at about $10^{-3}$, while DiffusionNet keeps falling to $10^{-5}$. That plateau is what the authors label ``retains detail'': the wrinkles of the paper.
+\end{itemize}
+So the shape is: down through the middle frequencies, slightly under DiffusionNet, then a plateau at high frequency where DiffusionNet collapses.
+
+\begin{caveat}
+Read the figure for what it measures. The power is normalised per channel and then the maximum over channels is taken, so the plateau can be carried by a single channel. And power is not accuracy: it shows that high-frequency content is present in the features, not that it is the right content. The evidence that it is right is the visual reconstruction of the wrinkles.
+\end{caveat}
+
+\slide{17: keeping is not filtering}
+That shape, weaker in the middle and strong at the top, is also what we found on our own task, where we could measure accuracy directly. Our reading: ``all frequencies pass through'' is not the same as ``frequencies can be selected''. The plain solve is the filter $h(\lambda)\equiv 1$. It hands back what the gradient took, so any frequency selectivity has to come from the modulation, through the indirect mechanism of Section~4. We built a task to test exactly that.
+
+\slide{18: our benchmark}
+The mesh is a deformed icosphere with 2562 vertices. We split its 2561 non-constant eigenmodes into four bands at large gaps of the spectrum: Low (modes 1--35), Mid (36--116), High-1 (117--505) and High-2 (506--2561). One example: draw random coefficients in each band, normalise each band to the same energy, and sum. The input is that single signal $s$; the target is its four band components. The ground truth is exact, because we built it from the eigenvectors, which the networks never see. The score per band is
+\[
+R^2_b = 1-\frac{\mathbb E\|\hat y_b-y_b\|^2_{M_V}}{\mathbb E\|y_b\|^2_{M_V}},
+\]
+on 1000 held-out signals.
+
+To check that the result is not a property of an easy shape, we ran the same task on two real scans, the dragon and Lucy from the common-3d-test-models collection. Each is decimated to 2562 vertices with genus 0, like the icosphere, and rescaled to the same area. The bands keep the same mode indices, which puts the cut-offs at nearly the same eigenvalues on all three shapes (about 35, 113 and 421 on the icosphere, 34, 112 and 413 on the dragon, 30, 117 and 409 on Lucy). What changes is the eigenfunctions themselves.
+
+Before training anything, one number. A model that looks at one vertex at a time can do no better than predicting $s/4$ for every band, which scores exactly 25\%. That is our floor: anything above it is global filtering.
+
+\slide{19: results}
+\begin{center}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+$R^2$ (\%), mean $\pm$ std over seeds & Low & Mid & High-1 & High-2\\
+\midrule
+Vertex-only MLP & 25.0 & 25.0 & 25.0 & 25.0\\
+Our first PoissonNet (no modulation) & 25.0 & 25.0 & 25.0 & 25.0\\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Icosphere (2 seeds)}}\\
+Official PoissonNet & 79.1\,$\pm$\,0.2 & 56.0\,$\pm$\,0.3 & 68.9\,$\pm$\,0.1 & 86.3\,$\pm$\,0.1\\
+DiffusionNet, $K=64$ & 97.5\,$\pm$\,0.1 & 90.2\,$\pm$\,0.1 & 56.6\,$\pm$\,0.2 & 60.7\,$\pm$\,0.3\\
+\multicolumn{5}{@{}l}{\emph{Dragon scan (3 seeds)}}\\
+Official PoissonNet & 72.9\,$\pm$\,0.1 & 46.6\,$\pm$\,0.0 & 60.7\,$\pm$\,0.1 & 80.5\,$\pm$\,0.2\\
+DiffusionNet, $K=64$ & 97.5\,$\pm$\,0.2 & 82.6\,$\pm$\,0.4 & 50.3\,$\pm$\,0.0 & 56.4\,$\pm$\,0.0\\
+\multicolumn{5}{@{}l}{\emph{Lucy scan (3 seeds)}}\\
+Official PoissonNet & 75.9\,$\pm$\,0.1 & 50.1\,$\pm$\,0.1 & 60.8\,$\pm$\,0.1 & 81.7\,$\pm$\,0.1\\
+DiffusionNet, $K=64$ & 97.9\,$\pm$\,0.0 & 87.0\,$\pm$\,0.1 & 53.3\,$\pm$\,0.3 & 58.4\,$\pm$\,0.3\\
+\bottomrule
+\end{tabular}
+\end{center}
+Four readings.
+\begin{itemize}
+\item Without modulation, PoissonNet is exactly the pointwise model: 25.0\% everywhere, error $0.7500$ to four digits. That is the cancellation of Section~4, measured.
+\item DiffusionNet behaves as its cut-off predicts. With $K=64$ the basis covers all of Low (modes up to 35) and part of Mid (36--116), so those are high. The two upper cut-offs, at modes 116 and 505, are outside the basis, so High-1 and High-2 fall to 50--57\% and 56--61\% depending on the shape.
+\item The official PoissonNet has no cut-off and beats DiffusionNet on both high bands, but it is weak in the middle: the dip-then-recover shape of their Fig.~4. Against $K=64$ it wins High-1 by 8 to 12 points and High-2 by 23 to 26 on every shape, and loses Low by 18 to 25 and Mid by 34 to 37.
+\item The middle dip is not caused by an easy shape. On both scans the official PoissonNet is lower than on the icosphere in every band, by 3 to 9 points, and Mid drops the most (56 to 47 on the dragon, 50 on Lucy). Its seed spread is at most 0.6 points, so these gaps are far outside the noise. The missing accuracy sits near the band boundaries on all three shapes.
+\end{itemize}
+
+\begin{ifasked}
+\emph{``What about more eigenvectors?''} With $K=128$ DiffusionNet scores 97.0 / 94.5 / 79.2 / 81.3 on the icosphere (2 seeds), 97.0 / 95.7 / 75.3 / 76.5 on the dragon and 97.6 / 96.5 / 75.9 / 76.9 on Lucy (3 seeds). With $K=256$ it scores 97.0 / 93.4 / 89.8 / 92.7 on the icosphere (one seed). The high bands climb as the basis grows, which is the cut-off at work.
+\end{ifasked}
+
+\begin{caveat}
+The icosphere numbers are means over 2 seeds and the scans over 3. The official PoissonNet has more parameters than DiffusionNet here (199\,556 against 116\,100), so its weaker bands are not a matter of capacity. The official PoissonNet run on this task went through our own wrapper, with our learning rate, so read it as a lower bound for the method. This task was designed to stress frequency separation; on real data the picture is milder: on RNA segmentation the official PoissonNet reached 85.1\% test accuracy against 83.6\% for DiffusionNet in our runs. And the paper measures the \emph{power} in the features while we measure the \emph{accuracy} of a filter: related, not the same quantity.
+\end{caveat}
+
+%=====================================================================
+\section{Our extension: a screened PoissonNet \timing{2:00}}
+\slide{20: where the idea came from}
+DiffusionNet's solve comes with a built-in filter, $e^{-\lambda t}$ on each eigenvector. Does the Poisson solve have one? Let us check it on the eigenvectors.
+
+Start from the eigenproblem of the mesh:
+\[
+L\psi_k=\lambda_k\,M_V\,\psi_k .
+\]
+The Poisson block solves
+\[
+Lu=G^{\mathsf T}M_F\,f ,
+\]
+where $f$ is the edited gradient field. Take the simplest case, $f$ the gradient of one eigenvector: $f=\nabla\psi_k=G\psi_k$. The right-hand side becomes
+\[
+G^{\mathsf T}M_FG\,\psi_k=L\psi_k=\lambda_k M_V\psi_k .
+\]
+Try $u=c\,\psi_k$. The left-hand side is $L(c\,\psi_k)=c\,\lambda_kM_V\psi_k$, so the equation reads $c\,\lambda_k=\lambda_k$, that is
+\[
+c=\frac{\lambda_k}{\lambda_k}=1 .
+\]
+The $\lambda_k$ cancels: every eigenvector comes back multiplied by 1, whatever its frequency. By linearity, any $s=\sum_k\hat s_k\psi_k$ comes back unchanged. The plain solve does no filtering over the eigenvalues.
+
+So we add a term that breaks the cancellation, $\alpha M_V u$ on the left:
+\[
+(L+\alpha M_V)\,u=G^{\mathsf T}M_F f .
+\]
+Same computation: $(c\,\lambda_k+c\,\alpha)M_V\psi_k=\lambda_kM_V\psi_k$, so
+\[
+c=\frac{\lambda_k}{\lambda_k+\alpha}.
+\]
+Now the multiplier depends on the frequency. For $\lambda_k\ll\alpha$ it is close to $0$, for $\lambda_k\gg\alpha$ close to $1$, and it equals $\tfrac12$ at $\lambda_k=\alpha$: a smooth step on the log-frequency axis, centred at $\alpha$. With $\alpha=0$ we are back to the plain solve.
+
+Where the term comes from: the plain solve minimises $\|\nabla u-f\|^2_{M_F}$, and the screened one minimises
+\[
+E_\alpha(u)=\|\nabla u-f\|^2_{M_F}+\alpha\,\|u\|^2_{M_V}.
+\]
+Plug in $f=\nabla\psi_k$ and $u=c\,\psi_k$, with $\|\psi_k\|_{M_V}=1$. The first term is $(c-1)^2\|\nabla\psi_k\|^2_{M_F}=(c-1)^2\,\psi_k^{\mathsf T}L\psi_k=(c-1)^2\lambda_k$, and the second is $\alpha c^2$:
+\[
+E_\alpha(c)=\lambda_k\,(c-1)^2+\alpha\,c^2 .
+\]
+Setting the derivative to zero gives back $c=\lambda_k/(\lambda_k+\alpha)$. The eigenvalue $\lambda_k=\|\nabla\psi_k\|^2$ is the weight on the first term. Dropping mode $k$ ($c=0$) costs $\lambda_k$ in the first term and saves the $\alpha$ of the second. For a slow mode, $\lambda_k\ll\alpha$: dropping it is cheap, so $c\approx0$. For a fast mode, $\lambda_k\gg\alpha$: dropping it is expensive, so $c\approx1$.
+
+\begin{caveat}
+Two precisions. First, this filter is a \emph{high-pass} on $s$, the opposite of the heat kernel's low-pass. The low-pass comes for free, because the vertex MLP also sees $s$ itself, so it can form $s-u$; and a band-pass is the difference of two steps. Second, the name: this is the screened Poisson equation. The true Helmholtz equation has the opposite sign, $\Delta u+k^2u=f$, and its solutions oscillate.
+\end{caveat}
+
+\slide{21: architecture}
+The block is the official one with one change, in the solve. The $C$ channels of the edited field are split into four groups, and group $m$ is solved with its own $\alpha_m$:
+\[
+(L+\alpha_mM_V)\,u_m=G^{\mathsf T}M_Ff_m,\qquad \alpha\in\{1,10,100,1000\}.
+\]
+The four outputs are concatenated back into $u$, and the official vertex MLP reads $[s,u]$. That MLP is where the scales are combined: differences of steps give band-passes, and stacking four blocks sharpens them. A last linear layer maps the channels to the four bands. Still no eigenvector anywhere: one sparse factorisation per $\alpha$, so four per mesh instead of one. A side effect: $\lambda=0$ gets the factor $0$, so the constant on each component is removed automatically.
+
+\slide{22: results and what we learned about $\alpha$}
+\begin{center}
+\begin{tabular}{@{}lrrrrl@{}}
+\toprule
+$R^2$ (\%), icosphere & Low & Mid & High-1 & High-2 & final $\alpha$\\
+\midrule
+Official PoissonNet (2 seeds) & 79.1 & 56.0 & 68.9 & 86.3 & --\\
+DiffusionNet, $K=64$ (2 seeds) & 97.5 & 90.2 & 56.6 & 60.7 & --\\
+Screened, fixed $\{1,10,100,1000\}$ & 96.9 & 92.8 & 92.1 & 96.3 & fixed\\
+Screened, learned from $\{1,10,100,1000\}$ & 96.6 & 92.8 & 91.6 & 96.3 & 4.0, 25.5, 118, 778\\
+Screened, learned from $\{2,4,8,16\}$ & 96.0 & 92.3 & 89.4 & 93.3 & 12.0, 13.2, 25.4, 48.6\\
+\bottomrule
+\end{tabular}
+\end{center}
+The screened rows are one seed each; the screened model has not been run on the scans yet. Three findings.
+\begin{itemize}
+\item \textbf{A log-spaced grid works.} $\{1,10,100,1000\}$, chosen without looking at the bands, is our best model on every band but Mid. What matters is that the knees cover the spectrum (here $\lambda$ runs from $1.8$ to $1535$) and are at most a decade apart.
+\item \textbf{Learning $\alpha$ changes little.} From the good grid, the values move (to 4, 25, 118, 778) but the scores stay within half a point.
+\item \textbf{A bad start is not recovered.} From $\{2,4,8,16\}$ the knees climb but stall below 50, and the high bands lose about 3 points. The reason is in the gradient: a knee at $\alpha$ mostly feels modes near $\lambda\approx\alpha$, so a knee at 16 barely notices the high bands around $\lambda\approx 400$.
+\end{itemize}
+
+\begin{caveat}
+Two things we should not claim. The knees do not look for the gaps between bands: one final value lands near a band edge (118, edge at 113), but 25.5 is not at the Low edge (35), and 778 and 48.6 are near no edge. They are building blocks that the MLP combines into sharp cuts, and they stop wherever the score goes flat. And two knees can indeed collapse together: from 2 and 4 they ended at 12.0 and 13.2. But they merged well below the nearest edge, not at a gap; nothing separates two knees that feel the same modes. The direct test, untested so far: move the band edges and see whether the learned values follow.
+\end{caveat}
+
+%=====================================================================
+\section{Analysis 2: deformation with Neural Jacobian Fields \timing{2:00}}
+\slide{23: the task}
+
+The application the authors lead with is character reposing: given a source character and a target SMPL-X pose, output the deformed character. Training uses SMPL-X bodies in yoga poses from MOYO; at test time it works on characters it never saw, including monsters with teeth and horns.
+
+\slide{24: NJF head}
+The idea comes from Neural Jacobian Fields (Aigerman et al., 2022): don't predict vertex positions, predict the \emph{Jacobian} of the deformation on each face, and integrate it with a Poisson solve. The deformed coordinates $x,y,z$ are three scalar functions, so their gradients on a face are three tangent vectors, the $3\times2$ Jacobian $J_t$. The head predicts $J_t$ with one more vector network, adds the Jacobian of the identity map as a skip connection so that ``predict zero'' means ``don't move'', and solves
+\[
+L u = G^{\mathsf T}M_F J
+\]
+for each coordinate. That is exactly a PoissonNet block without the vertex MLP: the output layer is the same operation as the backbone. The loss compares both positions and gradients:
+\[
+\mathcal L_{\text{NJF}} = \sum_i m_i\,\|v_i^{\text{tar}}-u_i\|^2 + \sum_t A_t\,\|J_t^{\text{tar}}-\nabla u_t\|^2 .
+\]
+The vertex term fixes where the body is; the Jacobian term asks every triangle to have the right local stretch and rotation. Note that it compares the target with $\nabla u$, the gradient of the integrated result, not with the raw prediction, so the network is graded on what actually comes out of the solve.
+
+\slide{25: why it works}
+Fine detail, teeth, fingers, facial features, lives in the local Jacobians. Predicting a correction to them and letting the Poisson solve make them consistent keeps that detail while the global pose changes. In the paper, PoissonNet keeps hands and faces where DiffusionNet distorts them, and DeltaConv does not converge on this task. These results are qualitative figures and a training-loss curve; there is no quantitative table for reposing.
+
+%=====================================================================
+\section{Limitations \timing{0:45}}
+\slide{26: limitations}
+
+The authors list two weaknesses, and neither is specific to PoissonNet.
+
+\textbf{Bad triangles.} The cotangent Laplacian has weights $L_{ij}=-\tfrac12(\cot\alpha_{ij}+\cot\beta_{ij})$. When an angle goes to $0$, its cotangent goes to $+\infty$; when it goes to $\pi$, to $-\infty$. Slivers and needle triangles therefore give huge entries, negative weights, and a badly conditioned system; the gradients on such faces, of size $1/h$, blow up too. This affects every intrinsic network built on this operator. DiffusionNet's reference code uses exactly the same cotangent Laplacian on meshes, so it is not a weakness against the known alternatives. One nuance: PoissonNet inverts the full matrix, in single precision, so the badly conditioned top of the spectrum enters every solve. DiffusionNet only keeps the lowest eigenvectors, which are less sensitive to a few bad triangles. So PoissonNet is plausibly more exposed, although we did not measure that directly.
+
+\textbf{Disconnected components.} $L$ is block diagonal over connected components, so the solve, which is the only global step, never passes information between them, and each component gets its own free constant. A small fragment of a molecule never sees the main body. Again, this is true of every intrinsic method, DiffusionNet included. Connecting the pieces would need an extrinsic operator, for example neighbours in $\R^3$; that is a direction we want to explore next.
+
+\begin{ifasked}
+\emph{``Did you see the conditioning problem?''} Possibly. In our RNA run the official model's average training loss spiked to about 5900 at epoch 14 while training accuracy kept rising, which points to a few meshes giving huge outputs rather than the model diverging. A badly conditioned solve on some meshes would explain it, but we did not confirm which meshes it was.
+\end{ifasked}
+
+%=====================================================================
+\section{Wrap-up \timing{0:30}}
+\slide{27: take-aways}
+\begin{itemize}
+\item Edit gradients locally, integrate globally with one Poisson solve: global receptive field, no eigenbasis, Galerkin-consistent across meshes.
+\item The modulation is what makes the block more than a pointwise MLP.
+\item The solve keeps every frequency but does not select among them; adding a damping term turns it into a filter $\lambda/(\lambda+\alpha)$, and on our band-split task that screened version beats both.
+\item Strong for deformation, where the output is itself a Poisson solve.
+\end{itemize}
+Thank you.
+
+%=====================================================================
+\appendix
+\section*{Backup answers}
+
+\begin{ifasked}
+\emph{``Why does the solve also return the mean of $s$?''} It doesn't: $u$ is defined up to a constant per connected component. The code subtracts the area-weighted mean over the whole mesh. The official solver uses $L+10^{-6}I$ to make the system invertible, which picks a convention per component, so on meshes with several components (like RNA) each small piece keeps a small arbitrary offset. The components also never exchange information through the solve, since $L$ is block diagonal; the paper lists this as a limitation.
+\end{ifasked}
+
+\begin{ifasked}
+\emph{``Why not just use DiffusionNet with a bigger $K$?''} Storage and precompute grow with $K\cdot n$, and to keep the same fraction of the spectrum $K$ must grow with $n$, so cost grows like $n^2$. The Poisson solve is exact over all frequencies for any $n$, with a factor of size about $n\log n$.
+\end{ifasked}
+
+\begin{ifasked}
+\emph{``Is the first block local on xyz input?''} No. The three input channels $x,y,z$ have gradients in different directions, so cross-channel modulation has something to work with from the first block. On our single-input benchmark every channel starts as a multiple of the same function, so the first block is essentially pointwise there, which is part of why that benchmark is hard for the official model.
+\end{ifasked}
+
+\begin{ifasked}
+\emph{``Segmentation numbers?''} Paper: 97.03\% on MOYO body parts (DiffusionNet 96.12\%), 100\% on SHREC'11 classification, 90.7\% (xyz) and 91.1\% (HKS) on the human segmentation benchmark, where DeltaConv (92.2\%) and MeshWalker (92.7\%) are higher. ``Matches the state of the art'' is a slight stretch on that last one.
+\end{ifasked}
+
+\end{document}
