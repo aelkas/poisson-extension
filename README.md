@@ -103,24 +103,6 @@ bands higher. A least-squares estimate of what polynomials of the four filter re
 (`scripts/capacity.py`) predicted 85.8 for 6 bands; the trained networks do better on every band. Per-band tables and
 run files are in `results/more_bands/`, and the Colab cell that ran them is `notebooks/cells/more_bands.py`.
 
-## Power spectrum on real geometry
-
-The paper's Fig. 4 compares the power spectrum of the network features on a crumpled sheet. Here is a version with a
-ground truth. The network sees a scan projected on its first 16 Laplace–Beltrami modes, and has to output the real
-coordinates. The meshes have 10,002 vertices, and the spectra use the first 1,025 modes. Training runs 3,000
-full-batch steps. Share of the true power in modes 512–1024 that comes out wrong (one seed, CPU):
-
-| model | dragon | Lucy |
-|---|---|---|
-| screened PoissonNet | 1.3% | 0.9% |
-| DiffusionNet, K = 128 | 12% | 10% |
-| PoissonNet (official) | 52% | 94% |
-| pointwise MLP | 128% | 102% |
-
-The official model reproduces the shape well up to about mode 100, then under-produces high-frequency power. It is a
-single-shape fitting task with one seed, and the official model's loss was still decreasing at 3,000 steps. The
-notebook includes a 12,000-step run to check whether that gap closes. Figure and per-mode spectra are in
-`results/power_seed0/`.
 
 ## Report and talk
 
