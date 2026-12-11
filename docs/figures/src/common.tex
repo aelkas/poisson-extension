@@ -1,0 +1,18 @@
+\usetikzlibrary{arrows.meta,positioning,calc,fit}
+\definecolor{featfill}{HTML}{EEF1F5}\definecolor{featdraw}{HTML}{4A5568}
+\definecolor{difffill}{HTML}{E8EEFA}\definecolor{diffdraw}{HTML}{3B5FAD}
+\definecolor{editfill}{HTML}{FCF0E8}\definecolor{editdraw}{HTML}{C0622B}
+\definecolor{solvefill}{HTML}{E9F5EC}\definecolor{solvedraw}{HTML}{3C8A54}
+\definecolor{attfill}{HTML}{FBEAEA}\definecolor{attdraw}{HTML}{C0392B}
+\definecolor{note}{HTML}{555555}
+\tikzset{
+  box/.style={draw, rounded corners=3pt, line width=0.8pt, align=center, inner sep=5pt, font=\sffamily},
+  feat/.style={box, fill=featfill, draw=featdraw, minimum height=1.6cm, minimum width=1.9cm},
+  diff/.style={box, fill=difffill, draw=diffdraw, minimum height=1.6cm, minimum width=2.1cm},
+  edit/.style={box, fill=editfill, draw=editdraw, minimum height=1.6cm, minimum width=2.3cm},
+  solve/.style={box, fill=solvefill, draw=solvedraw, minimum height=0.75cm, minimum width=5.2cm},
+  att/.style={box, fill=attfill, draw=attdraw, minimum height=1.6cm},
+  upd/.style={box, fill=editfill, draw=editdraw, minimum height=1.6cm, minimum width=2.9cm},
+  arr/.style={-{Stealth[length=2.6mm]}, line width=0.8pt, draw=featdraw},
+  lbl/.style={font=\sffamily\small, text=note},
+}

@@ -5,13 +5,19 @@ same operators, data generator, band rule, models, optimiser, schedule, steps an
 Differences: any mesh can replace the deformed icosphere; the official PoissonNet is run with a
 sparse G shared by the batch (same maths as the densified G, much less memory); CPU or GPU.
 
-Models: mlp | official | screened | dn128 | dn256
+Models: mlp | official | screened | screened_gelu | dn128 | dn256
+  official      : published PoissonNet (L + 1e-6 I solve, GELU length nonlinearity in the gradient MLP)
+  screened      : 4 screened solves (L + alpha M, alpha fixed at 1, 10, 100, 1000) and the gradient MLP
+                  with a bounded length nonlinearity, sigmoid(|z| + b) z/|z| as written in the paper
+                  (the official code uses GELU(|z| + b) z/|z|, which is unbounded and blows up on meshes
+                  whose face gradients exceed the training range)
+  screened_gelu : the screened model with the official GELU (all screened results before 2026-12-10)
 """
 import json, math, os, time
 import numpy as np, scipy.sparse as sp, torch, torch.nn as nn, igl, trimesh, cholespy
 from scipy.sparse.csgraph import connected_components
 
-from networks.PoissonNet import PoissonNet as OfficialPoissonNet, PoissonBlock as OfficialPoissonBlock
+from networks.PoissonNet import PoissonNet as OfficialPoissonNet, PoissonBlock as OfficialPoissonBlock, ComplexLayer as OfficialComplexLayer
 from networks.common import vertices_to_faces
 
 
@@ -238,12 +244,32 @@ class SparsePoissonBlock(OfficialPoissonBlock):
         return self.vert_mlp(x_in, u, None, extra_features=None, mass=None), grads
 
 
+class SigmoidComplexLayer(OfficialComplexLayer):
+    """The official ComplexLayer with the length nonlinearity of the paper: z <- sigmoid(|z| + b) z/|z|,
+    so every hidden complex feature has length < 1 (the official code uses GELU, unbounded)."""
+    def forward(self, f_real, f_imag):
+        y_real = self.lin_real(f_real) - self.lin_imag(f_imag)
+        y_imag = self.lin_real(f_imag) + self.lin_imag(f_real)
+        if self.nonlin:
+            r = torch.sqrt(y_real ** 2 + y_imag ** 2 + 1e-8)
+            scale = torch.sigmoid(r + self.mag_bias) / (r + 1e-8)
+            y_real, y_imag = y_real * scale, y_imag * scale
+        return y_real, y_imag
+
+
 class SparsePoissonNet(OfficialPoissonNet):
-    def __init__(self, c_in=1, c_out=4, C_width=64, n_blocks=4, config=None):
+    def __init__(self, c_in=1, c_out=4, C_width=64, n_blocks=4, config=None, length_act="gelu"):
         config = dict(config or {"cmlp_modulate": True})
         super().__init__(C_in=c_in, C_out=c_out, C_width=C_width, n_blocks=n_blocks, head="linear", outputs_at="vertices", config=config)
         self.blocks = nn.ModuleList([SparsePoissonBlock(in_c=C_width, out_c=C_width, width=C_width, extra_feats=0, config=config)
                                      for _ in range(n_blocks)])
+        self.length_act = length_act
+        if length_act == "sigmoid":                       # same parameters, same init; only forward changes
+            for mod in self.modules():
+                if type(mod) is OfficialComplexLayer:
+                    mod.__class__ = SigmoidComplexLayer
+        elif length_act != "gelu":
+            raise ValueError(length_act)
     def forward(self, x, D, solvers, return_features=False):
         h = self.proj_in(x)
         for b in self.blocks: h, _ = b(h, D, solvers)
@@ -265,11 +291,11 @@ def make_model(name, D, c_in=1, c_out=4):
         return model.to(dev), lambda m, x, rf=False: m(x, D, ev, vec, return_features=rf)
     if name == "official":
         sols = [build_solver(D["L_G"] + 1e-6 * sp.eye(D["n_v"]), dev)]       # the official regularisation
-    elif name == "screened":
+    elif name in ("screened", "screened_gelu"):
         sols = [build_solver(D["L_G"] + a * sp.diags(D["M_diag"]), dev) for a in SCREEN_ALPHAS]
     else:
         raise ValueError(name)
-    model = SparsePoissonNet(c_in, c_out)
+    model = SparsePoissonNet(c_in, c_out, length_act="sigmoid" if name == "screened" else "gelu")
     return model.to(dev), lambda m, x, rf=False: m(x, D, sols, return_features=rf)
 
 

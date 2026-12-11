@@ -1,0 +1,27 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\input{common.tex}
+\begin{tikzpicture}
+\node[feat] (s) {features\\[2pt] $s$};
+\node[diff, right=0.5cm of s] (g) {\textbf{differ-}\\\textbf{entiate}\\[2pt] $g = G s$};
+\node[edit, right=0.5cm of g] (e) {\textbf{edit}\\[1pt] \small as official\\ \small mod., $W$};
+\node[box, fill=solvefill, draw=solvedraw, minimum height=1.6cm, right=0.5cm of e] (p) {\textbf{solve}\\[2pt] $L\,u = G^{\mathsf T} M_F f$\\ \small $u \leftarrow u - \bar u_{c}$};
+\node[box, fill=difffill, draw=diffdraw, right=1.3cm of p, yshift=1.05cm] (zA) {$z_A = \sum_{i\in A} m_i\,\phi([u_i,\mathrm{hks}_i])$};
+\node[box, fill=difffill, draw=diffdraw, right=1.3cm of p, yshift=-1.05cm] (zB) {$z_B = \sum_{i\in B} m_i\,\phi([u_i,\mathrm{hks}_i])$};
+\node[att, right=1.1cm of p, xshift=5.3cm, minimum width=3.1cm] (a) {\textbf{attention}\\ \small over the $m$ tokens\\[2pt] $z' = \mathrm{Attn}(z_1,\dots,z_m)$};
+\node[box, fill=solvefill, draw=solvedraw, right=0.9cm of a, yshift=1.05cm] (dA) {$\tilde u_i = u_i + \psi([u_i, z'_A])$};
+\node[box, fill=solvefill, draw=solvedraw, right=0.9cm of a, yshift=-1.05cm] (dB) {$\tilde u_i = u_i + \psi([u_i, z'_B])$};
+\node[upd, right=0.9cm of a, xshift=4.0cm] (u) {\textbf{update}\\[2pt] $s + \mathrm{MLP}([s,\tilde u])$};
+\draw[arr] (s) -- (g); \draw[arr] (g) -- (e); \draw[arr] (e) -- (p);
+\draw[arr] (p.east) -- (zA.west); \draw[arr] (p.east) -- (zB.west);
+\draw[arr] (zA.east) -- (a.west); \draw[arr] (zB.east) -- (a.west);
+\draw[arr] (a.east) -- (dA.west); \draw[arr] (a.east) -- (dB.west);
+\draw[arr] (dA.east) -- (u.west); \draw[arr] (dB.east) -- (u.west);
+\node[lbl, above=0.12cm of zA] {one token per component, $z_c \in \mathbb{R}^d$};
+\node[lbl, below=0.12cm of zB] {$m_i$: vertex area, $\phi$ shared across vertices};
+\node[lbl, above=0.12cm of a, text=attdraw] {the only place components mix};
+\node[lbl, below=0.12cm of dB] {each vertex reads its own component's token, $\psi$ starts at 0};
+\node[lbl, below=0.35cm of p, text width=3.2cm, align=center] {$L$ block diagonal:\\ no mixing in the solve};
+\end{tikzpicture}
+\end{document}

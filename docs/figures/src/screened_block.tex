@@ -1,0 +1,20 @@
+\documentclass[tikz,border=6pt]{standalone}
+\usepackage{amsmath,amssymb}
+\begin{document}
+\input{common.tex}
+\begin{tikzpicture}
+\node[feat] (s) {features\\[2pt] $s$};
+\node[diff, right=0.55cm of s] (g) {\textbf{differ-}\\\textbf{entiate}\\[2pt] $g = G s$};
+\node[edit, right=0.55cm of g] (e) {\textbf{edit}\\[1pt] \small modulation,\\ \small complex MLP $W$};
+\node[solve, right=1.4cm of e, yshift=1.35cm] (s1) {$(L + 1\cdot M_V)\,u_1 = G^{\mathsf T} M_F f_1$};
+\node[solve, below=0.15cm of s1] (s2) {$(L + 10\,M_V)\,u_2 = G^{\mathsf T} M_F f_2$};
+\node[solve, below=0.15cm of s2] (s3) {$(L + 100\,M_V)\,u_3 = G^{\mathsf T} M_F f_3$};
+\node[solve, below=0.15cm of s3] (s4) {$(L + 1000\,M_V)\,u_4 = G^{\mathsf T} M_F f_4$};
+\node[upd, right=1.4cm of e, xshift=6.3cm] (u) {\textbf{update}\\[2pt] $s + \mathrm{MLP}([s,u])$\\ \small mixes the scales};
+\draw[arr] (s) -- (g); \draw[arr] (g) -- (e);
+\foreach \k in {1,...,4} { \draw[arr] (e.east) -- (s\k.west); \draw[arr] (s\k.east) -- (u.west); }
+\node[lbl, above=0.12cm of s1] {split the $C$ channels into 4 groups $f_1,\dots,f_4$};
+\node[lbl, below=0.12cm of s4] {concatenate $u = [u_1,u_2,u_3,u_4]$};
+\node[lbl, below=0.35cm of e, text width=3.4cm, align=center] {length nonlinearity\\ $\sigma(|z|+b)\,z/|z|$};
+\end{tikzpicture}
+\end{document}
