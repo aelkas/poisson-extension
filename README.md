@@ -12,7 +12,8 @@ network never saw. The last section is about work in progress: letting disconnec
 4. [More bands](#more-bands)
 5. [Generalising to unseen shapes](#generalising-to-unseen-shapes)
 6. [Next: attention between components](#next-attention-between-components)
-7. [Repository layout and how to run it](#repository-layout-and-how-to-run-it)
+7. [Using the blocks in your own code](#using-the-blocks-in-your-own-code)
+8. [Repository layout and how to run it](#repository-layout-and-how-to-run-it)
 
 ## RNA segmentation: DiffusionNet against PoissonNet
 
@@ -213,16 +214,44 @@ reports the accuracy separately on the largest component, the other components a
 effect should show first. The screened model with and without attention is training now, followed by the official
 model with and without it.
 
+## Using the blocks in your own code
+
+`poisson_extension/poissonnet_extension.py` packages the two models as ordinary PyTorch modules. Build the mesh
+operators once per mesh, then call the network on per-vertex features of shape `(B, V, c_in)` or `(V, c_in)`:
+
+```python
+from poisson_extension import poissonnet_extension as poissonnet_ext
+
+ops = poissonnet_ext.MeshOperators(V, F, device="cuda")      # gradient, mass, components, HKS, factorisations
+
+# screened PoissonNet: alphas=None gives 1, 10, 100, 1000; alphas=[] gives the plain (official) solve
+net = poissonnet_ext.ScreenedPoissonNet(c_in=16, c_out=259, width=128, alphas=None, length_act="sigmoid")
+logits = net(x, ops)
+
+# the same network with attention between connected components (attention=False keeps the components apart)
+net = poissonnet_ext.ComponentAttentionPoissonNet(c_in=16, c_out=259, width=128, attention=True, d_token=64)
+logits = net(x, ops)
+```
+
+`length_act="gelu"` and `alphas=[]` together give back the official PoissonNet exactly. Each value of `alphas` gets its
+own group of `width / len(alphas)` channels, so `width` has to be divisible by the number of values. The factorisations
+are cached in `ops` per set of `alphas`, so a mesh is factorised once however many epochs you run. Vertices that belong
+to no triangle are allowed: they get zero gradient features and, with attention, read the token of the nearest
+component. `scripts/smoke_test_extension.py` checks all of this on CPU in a few seconds: equality with the official
+block, a forward and backward pass, attention starting as the identity, and no information crossing components unless
+attention is on.
+
 ## Repository layout and how to run it
 
 ```
-poisson_extension/   bandbench.py (benchmark, models, training), powerexp.py, analysis.py
+poisson_extension/   poissonnet_extension.py (the importable models), bandbench.py (benchmark, models,
+                     training), powerexp.py, analysis.py
 notebooks/           1_band_benchmark.ipynb       band benchmark, more bands, cross-shape runs,
                                                   two-sphere attention test
                      2_rna_segmentation.ipynb     RNA: DiffusionNet, official and screened PoissonNet,
                                                   component attention
                      3_learned_alpha_icosphere.ipynb   learned screening values on the icosphere
-scripts/             capacity.py, prepare_meshes.py, summarize_band_runs.py
+scripts/             capacity.py, prepare_meshes.py, summarize_band_runs.py, smoke_test_extension.py
 results/             band_benchmark/, more_bands/, cross_shape/, power_seed0/, rna/
 meshes/              the three decimated scans (2,562 vertices)
 docs/                report, slides and talk script (PDF and LaTeX), figures/ with the block diagrams
