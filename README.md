@@ -1,4 +1,4 @@
-# poisson-extension
+# poisson-project
 
 Experiments around PoissonNet (Maesumi et al., SIGGRAPH Asia 2025), done for the MVA Geometric Deep Learning course.
 We start from a plain question, whether PoissonNet beats DiffusionNet on a real segmentation task at equal training
